@@ -4,10 +4,10 @@ import flet as ft
 
 from ui.services.mst_service import (
     ALGORITHM_LABELS,
+    create_session,
     export_trace,
     list_scenarios,
     render_graph,
-    run_mst_simulation,
 )
 
 
@@ -39,8 +39,8 @@ def main(page: ft.Page):
 
     selected_scenario = scenarios[0]["path"]
     selected_algorithm = "dynamic_hdt"
-    selected_state = "after"
-    current_result = None
+    current_session = None
+    selected_snapshot_index = 0
 
     scenario_dropdown = ft.Dropdown(
         label="Pilih skenario",
@@ -77,12 +77,11 @@ def main(page: ft.Page):
         label_style=ft.TextStyle(color=MUTED),
     )
 
-    state_dropdown = ft.Dropdown(
-        label="Snapshot graf",
-        value=selected_state,
+    snapshot_dropdown = ft.Dropdown(
+        label="Riwayat simulasi",
+        value="0",
         options=[
-            ft.DropdownOption(key="before", text="Kondisi awal"),
-            ft.DropdownOption(key="after", text="Setelah dynamic event"),
+            ft.DropdownOption(key="0", text="Kondisi awal"),
         ],
         text_size=12,
         border_color=BORDER,
@@ -93,7 +92,11 @@ def main(page: ft.Page):
         label_style=ft.TextStyle(color=MUTED),
     )
 
-    status_text = ft.Text("Pilih skenario dan algoritma, lalu jalankan simulasi.", color=MUTED, size=11)
+    status_text = ft.Text(
+        "Pilih skenario dan algoritma, lalu jalankan simulasi.",
+        color=MUTED,
+        size=11,
+    )
     graph_image = ft.Image(
         src=None,
         width=850,
@@ -106,7 +109,11 @@ def main(page: ft.Page):
             [
                 ft.Icon(ft.Icons.HUB_OUTLINED, size=54, color="#526985"),
                 ft.Text("Visualisasi graf akan muncul di sini", color=MUTED, size=14),
-                ft.Text("Jalankan simulasi untuk melihat MST dan perubahan edge.", color="#71849D", size=11),
+                ft.Text(
+                    "Jalankan simulasi untuk melihat MST dan perubahan edge.",
+                    color="#71849D",
+                    size=11,
+                ),
             ],
             horizontal_alignment=ft.CrossAxisAlignment.CENTER,
             alignment=ft.MainAxisAlignment.CENTER,
@@ -121,15 +128,26 @@ def main(page: ft.Page):
     kpi_steps = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
     kpi_edges = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
 
-    detail_title = ft.Text("Belum ada simulasi", color=TEXT, size=14, weight=ft.FontWeight.BOLD)
+    detail_title = ft.Text(
+        "Belum ada simulasi",
+        color=TEXT,
+        size=14,
+        weight=ft.FontWeight.BOLD,
+    )
     detail_description = ft.Text(
         "Detail event, edge terdampak, dan hasil MST akan ditampilkan setelah simulasi.",
-        color=MUTED, size=11,
+        color=MUTED,
+        size=11,
     )
     result_rows = ft.Column(spacing=7, scroll=ft.ScrollMode.AUTO)
 
     def label(text):
-        return ft.Text(text.upper(), size=9, color=MUTED, weight=ft.FontWeight.BOLD)
+        return ft.Text(
+            text.upper(),
+            size=9,
+            color=MUTED,
+            weight=ft.FontWeight.BOLD,
+        )
 
     def card(title, value_control, accent=BLUE):
         return ft.Container(
@@ -145,7 +163,9 @@ def main(page: ft.Page):
         )
 
     def section_title(title, subtitle=None):
-        controls = [ft.Text(title, size=15, weight=ft.FontWeight.BOLD, color=TEXT)]
+        controls = [
+            ft.Text(title, size=15, weight=ft.FontWeight.BOLD, color=TEXT)
+        ]
         if subtitle:
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
@@ -158,128 +178,306 @@ def main(page: ft.Page):
         nonlocal selected_algorithm
         selected_algorithm = e.control.value
 
-    def on_state_change(e):
-        nonlocal selected_state
-        selected_state = e.control.value
+    def on_snapshot_change(e):
+        nonlocal selected_snapshot_index
+        selected_snapshot_index = int(e.control.value)
         refresh_graph()
 
     scenario_dropdown.on_select = on_scenario_change
     algorithm_dropdown.on_select = on_algorithm_change
-    state_dropdown.on_select = on_state_change
+    snapshot_dropdown.on_select = on_snapshot_change
 
     def refresh_graph():
-        if current_result is None:
+        if current_session is None:
             return
-        graph_image.src = render_graph(current_result, selected_state)
+
+        snapshot = current_session.get_snapshot(selected_snapshot_index)
+
+        graph_image.src = render_graph(snapshot)
         graph_image.visible = True
         graph_placeholder.visible = False
+
+        update_snapshot_display()
         page.update()
 
-    def run_simulation(e=None):
-        nonlocal current_result, selected_state
-        run_button.disabled = True
-        status_text.value = "Menjalankan algoritma dan memproses dynamic event..."
-        status_text.color = "#F3C969"
-        page.update()
-        try:
-            current_result = run_mst_simulation(selected_scenario, selected_algorithm)
-            selected_state = "after"
-            state_dropdown.value = selected_state
+    def update_snapshot_display():
+        if current_session is None:
+            return
 
-            kpi_mst.value = f"{current_result['final_cost']:,.2f}"
-            kpi_time.value = f"{current_result['total_ms']:.3f} ms"
-            kpi_steps.value = f"{current_result['total_steps']:,}"
-            kpi_edges.value = f"{len(current_result['final_mst'])} / {current_result['graph_after'].number_of_nodes() - 1}"
+        snapshot = current_session.get_snapshot(selected_snapshot_index)
 
-            graph_image.src = render_graph(current_result, selected_state)
-            graph_image.visible = True
-            graph_placeholder.visible = False
+        mst_edges = snapshot["mst_edges"]
+        total_cost = snapshot["total_cost"]
+        elapsed_ms = snapshot.get("elapsed_ms", 0)
+        step_count = snapshot.get("step_count", 0)
 
-            metadata = current_result["metadata"]
-            detail_title.value = metadata.get("title", "Hasil simulasi")
-            events = current_result["event_results"]
-            if events:
-                event = events[-1]
-                edge = event.get("target_edge", [])
-                detail_description.value = (
-                    f"{event['description']}\n"
-                    f"Edge terdampak: {edge} | Bobot baru: {event.get('new_weight')}\n"
-                    f"Status: {event['status']} | Waktu event: {event['elapsed_ms']:.3f} ms\n"
-                    f"Bobot MST setelah event: {event['cost']:,.2f}"
+        kpi_mst.value = f"{total_cost:,.2f}"
+        kpi_time.value = f"{elapsed_ms:.3f} ms"
+        kpi_steps.value = f"{step_count:,}"
+
+        import networkx as nx
+
+        graph = snapshot["graph"]
+        active_graph = nx.Graph()
+        active_graph.add_nodes_from(graph.nodes(data=True))
+
+        for u, v, data in graph.edges(data=True):
+            weight = data.get("weight", 1.0)
+
+            if data.get("is_broken", False):
+                continue
+            if weight >= 9999 or not __import__("math").isfinite(weight):
+                continue
+
+            if active_graph.has_edge(u, v):
+                active_graph[u][v]["weight"] = min(
+                    active_graph[u][v]["weight"], weight
                 )
             else:
-                detail_description.value = "Skenario ini tidak memiliki dynamic event."
+                active_graph.add_edge(u, v, weight=weight)
 
-            result_rows.controls.clear()
-            result_rows.controls.extend([
-                ft.Row(
-                    [
-                        ft.Text("Tahap", color=MUTED, size=10, expand=2),
-                        ft.Text("Bobot MST", color=MUTED, size=10, expand=1),
-                        ft.Text("Waktu", color=MUTED, size=10, expand=1),
-                    ]
-                ),
-                ft.Divider(color=BORDER, height=8),
-                ft.Row([
-                    ft.Text("Kondisi awal", color=TEXT, size=11, expand=2),
-                    ft.Text(f"{current_result['initial_cost']:,.2f}", color=TEXT, size=11, expand=1),
-                    ft.Text(f"{current_result['initial_ms']:.3f} ms", color=TEXT, size=11, expand=1),
-                ]),
-            ])
-            for index, event in enumerate(events, start=1):
-                result_rows.controls.append(
-                    ft.Row([
-                        ft.Text(f"Event {index} · {event['status']}", color=TEXT, size=11, expand=2),
-                        ft.Text(f"{event['cost']:,.2f}", color=TEXT, size=11, expand=1),
-                        ft.Text(f"{event['elapsed_ms']:.3f} ms", color=TEXT, size=11, expand=1),
-                    ])
+        component_count = nx.number_connected_components(active_graph)
+        target_edges = active_graph.number_of_nodes() - component_count
+
+        kpi_edges.value = f"{len(mst_edges)} / {target_edges}"
+
+        event = snapshot.get("event_result")
+
+        if event:
+            edge = event.get("target_edge", [])
+            detail_title.value = event.get("description", "Dynamic event")
+            detail_description.value = (
+                f"Edge terdampak: {edge}\n"
+                f"Bobot baru: {event.get('new_weight')}\n"
+                f"Status: {event.get('status')}\n"
+                f"Waktu event: {event.get('elapsed_ms', 0):.3f} ms\n"
+                f"Bobot MST: {total_cost:,.2f}"
+            )
+        else:
+            detail_title.value = "Kondisi awal"
+            detail_description.value = (
+                f"Graf sebelum dynamic event.\n"
+                f"Jumlah edge MST: {len(mst_edges)}\n"
+                f"Bobot MST awal: {total_cost:,.2f}"
+            )
+
+    def update_history_dropdown():
+        if current_session is None:
+            return
+
+        options = []
+
+        for index, snapshot in enumerate(current_session.snapshots):
+            if index == 0:
+                title = "Kondisi awal"
+            else:
+                event = snapshot.get("event_result") or {}
+                event_id = event.get("event_id", f"Event {index}")
+                title = f"{event_id} · {event.get('status', 'Selesai')}"
+
+            options.append(
+                ft.DropdownOption(
+                    key=str(index),
+                    text=title,
                 )
-            status_text.value = f"Simulasi selesai · {current_result['algorithm_name']}"
+            )
+
+        snapshot_dropdown.options = options
+        snapshot_dropdown.value = str(selected_snapshot_index)
+
+    def update_result_rows():
+        result_rows.controls.clear()
+
+        if current_session is None:
+            return
+
+        result_rows.controls.extend([
+            ft.Row(
+                [
+                    ft.Text("Tahap", color=MUTED, size=10, expand=2),
+                    ft.Text("Bobot MST", color=MUTED, size=10, expand=1),
+                    ft.Text("Waktu", color=MUTED, size=10, expand=1),
+                ]
+            ),
+            ft.Divider(color=BORDER, height=8),
+        ])
+
+        for index, snapshot in enumerate(current_session.snapshots):
+            stage = "Kondisi awal" if index == 0 else f"Event {index}"
+
+            result_rows.controls.append(
+                ft.Row([
+                    ft.Text(stage, color=TEXT, size=11, expand=2),
+                    ft.Text(
+                        f"{snapshot['total_cost']:,.2f}",
+                        color=TEXT,
+                        size=11,
+                        expand=1,
+                    ),
+                    ft.Text(
+                        f"{snapshot.get('elapsed_ms', 0):.3f} ms",
+                        color=TEXT,
+                        size=11,
+                        expand=1,
+                    ),
+                ])
+            )
+
+    def run_simulation(e=None):
+        nonlocal current_session, selected_snapshot_index
+
+        run_button.disabled = True
+        status_text.value = "Membuat sesi simulasi..."
+        status_text.color = "#F3C969"
+        page.update()
+
+        try:
+            current_session = create_session(
+                selected_scenario,
+                selected_algorithm,
+            )
+
+            selected_snapshot_index = 0
+            update_history_dropdown()
+            refresh_graph()
+
+            status_text.value = (
+                f"Sesi dimulai · {ALGORITHM_LABELS[selected_algorithm]} · "
+                f"0/{len(current_session.events)} event"
+            )
             status_text.color = GREEN
+
+            update_result_rows()
+
         except Exception as exc:
-            status_text.value = f"Simulasi gagal: {exc}"
+            current_session = None
+            status_text.value = f"Gagal membuat sesi: {exc}"
             status_text.color = RED
+
         finally:
             run_button.disabled = False
             page.update()
 
+    def run_next_event(e=None):
+        nonlocal selected_snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        if current_session.is_completed:
+            status_text.value = "Semua dynamic event telah dijalankan."
+            status_text.color = GREEN
+            next_event_button.disabled = True
+            page.update()
+            return
+
+        next_event_button.disabled = True
+        status_text.value = "Memproses satu dynamic event..."
+        status_text.color = "#F3C969"
+        page.update()
+
+        try:
+            current_session.run_next_event()
+
+            selected_snapshot_index = len(current_session.snapshots) - 1
+
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            completed = current_session.is_completed
+            total_events = len(current_session.events)
+            completed_events = selected_snapshot_index
+
+            if completed:
+                status_text.value = (
+                    f"Simulasi selesai · {completed_events}/{total_events} event"
+                )
+                status_text.color = GREEN
+                next_event_button.disabled = True
+            else:
+                status_text.value = (
+                    f"Event diproses · {completed_events}/{total_events} event"
+                )
+                status_text.color = GREEN
+                next_event_button.disabled = False
+
+        except Exception as exc:
+            status_text.value = f"Gagal menjalankan event: {exc}"
+            status_text.color = RED
+            next_event_button.disabled = False
+
+        page.update()
+
+
     def reset_simulation(e=None):
-        nonlocal current_result, selected_state
-        current_result = None
-        selected_state = "after"
-        state_dropdown.value = selected_state
-        graph_image.visible = False
-        graph_placeholder.visible = True
-        for metric in (kpi_mst, kpi_time, kpi_steps, kpi_edges):
-            metric.value = "--"
-        detail_title.value = "Belum ada simulasi"
-        detail_description.value = "Detail event, edge terdampak, dan hasil MST akan ditampilkan setelah simulasi."
-        result_rows.controls.clear()
-        status_text.value = "Simulasi di-reset. Pilih konfigurasi lalu jalankan kembali."
-        status_text.color = MUTED
+        nonlocal current_session, selected_snapshot_index
+
+        try:
+            if current_session is not None:
+                current_session.reset()
+            else:
+                current_session = create_session(
+                    selected_scenario,
+                    selected_algorithm,
+                )
+
+            selected_snapshot_index = 0
+
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            run_button.disabled = False
+            next_event_button.disabled = False
+
+            status_text.value = "Sesi di-reset ke kondisi awal."
+            status_text.color = GREEN
+
+        except Exception as exc:
+            status_text.value = f"Gagal melakukan reset: {exc}"
+            status_text.color = RED
+
         page.update()
 
     def save_trace(e=None):
-        if current_result is None:
-            status_text.value = "Jalankan simulasi terlebih dahulu sebelum mengekspor trace."
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
             status_text.color = RED
         else:
             try:
-                saved = export_trace(current_result)
-                status_text.value = f"Trace berhasil disimpan: {saved.relative_to(saved.parents[1])}"
+                saved = export_trace(current_session.to_result())
+                status_text.value = (
+                    f"Trace berhasil disimpan: "
+                    f"{saved.relative_to(saved.parents[1])}"
+                )
                 status_text.color = GREEN
+
             except Exception as exc:
                 status_text.value = f"Gagal mengekspor trace: {exc}"
                 status_text.color = RED
+
         page.update()
 
     run_button = ft.FilledButton(
-        content="Jalankan Simulasi",
+        content="Mulai Sesi Simulasi",
         icon=ft.Icons.PLAY_ARROW_ROUNDED,
         on_click=run_simulation,
         style=ft.ButtonStyle(bgcolor=BLUE, color="#FFFFFF"),
         expand=True,
     )
+
+    next_event_button = ft.OutlinedButton(
+        content="Jalankan Event Berikutnya",
+        icon=ft.Icons.SKIP_NEXT_ROUNDED,
+        on_click=run_next_event,
+        style=ft.ButtonStyle(color=TEXT),
+        expand=True,
+    )
+
     reset_button = ft.OutlinedButton(
         content="Reset",
         icon=ft.Icons.RESTART_ALT,
@@ -305,12 +503,23 @@ def main(page: ft.Page):
                     [
                         ft.Container(
                             content=ft.Icon(ft.Icons.HUB, color="#FFFFFF", size=22),
-                            bgcolor=BLUE, padding=9, border_radius=9,
+                            bgcolor=BLUE,
+                            padding=9,
+                            border_radius=9,
                         ),
                         ft.Column(
                             [
-                                ft.Text("PALAPA LINK", size=16, weight=ft.FontWeight.BOLD, color=TEXT),
-                                ft.Text("DYNAMIC MST SIMULATOR", size=8, color=MUTED),
+                                ft.Text(
+                                    "PALAPA LINK",
+                                    size=16,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=TEXT,
+                                ),
+                                ft.Text(
+                                    "DYNAMIC MST SIMULATOR",
+                                    size=8,
+                                    color=MUTED,
+                                ),
                             ],
                             spacing=1,
                         ),
@@ -321,10 +530,11 @@ def main(page: ft.Page):
                 label("Konfigurasi simulasi"),
                 scenario_dropdown,
                 algorithm_dropdown,
-                state_dropdown,
+                snapshot_dropdown,
                 ft.Divider(color=BORDER, height=18),
                 label("Kontrol simulasi"),
                 run_button,
+                next_event_button,
                 ft.Row([reset_button, export_button], spacing=8),
                 ft.Container(expand=True),
                 ft.Container(
@@ -334,13 +544,22 @@ def main(page: ft.Page):
                     padding=11,
                     content=ft.Column(
                         [
-                            ft.Text("STATUS SISTEM", size=9, color=MUTED, weight=ft.FontWeight.BOLD),
+                            ft.Text(
+                                "STATUS SISTEM",
+                                size=9,
+                                color=MUTED,
+                                weight=ft.FontWeight.BOLD,
+                            ),
                             status_text,
                         ],
                         spacing=6,
                     ),
                 ),
-                ft.Text("Graph Project · Flet + Matplotlib", size=9, color="#61758F"),
+                ft.Text(
+                    "Graph Project · Flet + Matplotlib",
+                    size=9,
+                    color="#61758F",
+                ),
             ],
             spacing=12,
             expand=True,
@@ -359,16 +578,32 @@ def main(page: ft.Page):
                     [
                         ft.Column(
                             [
-                                ft.Text("Network Topology", size=15, weight=ft.FontWeight.BOLD, color=TEXT),
-                                ft.Text("Visualisasi edge jaringan dan Minimum Spanning Tree", size=10, color=MUTED),
+                                ft.Text(
+                                    "Network Topology",
+                                    size=15,
+                                    weight=ft.FontWeight.BOLD,
+                                    color=TEXT,
+                                ),
+                                ft.Text(
+                                    "Visualisasi edge jaringan dan Minimum Spanning Tree",
+                                    size=10,
+                                    color=MUTED,
+                                ),
                             ],
                             spacing=3,
                             expand=True,
                         ),
                         ft.Container(
                             content=ft.Row(
-                                [ft.Container(width=7, height=7, bgcolor=GREEN, border_radius=8),
-                                 ft.Text("MST aktif", size=9, color=MUTED)],
+                                [
+                                    ft.Container(
+                                        width=7,
+                                        height=7,
+                                        bgcolor=GREEN,
+                                        border_radius=8,
+                                    ),
+                                    ft.Text("MST aktif", size=9, color=MUTED),
+                                ],
                                 spacing=5,
                             ),
                             padding=7,
@@ -397,7 +632,10 @@ def main(page: ft.Page):
         padding=15,
         content=ft.Column(
             [
-                section_title("Detail Simulasi", "Informasi skenario dan dynamic event"),
+                section_title(
+                    "Detail Simulasi",
+                    "Informasi skenario dan dynamic event",
+                ),
                 ft.Divider(color=BORDER, height=12),
                 detail_title,
                 detail_description,
@@ -414,16 +652,27 @@ def main(page: ft.Page):
         [
             ft.Column(
                 [
-                    ft.Text("Palapa Link — Simulasi Jaringan Internet", size=19, weight=ft.FontWeight.BOLD, color=TEXT),
-                    ft.Text("Monitoring dan evaluasi algoritma Minimum Spanning Tree", size=10, color=MUTED),
+                    ft.Text(
+                        "Palapa Link — Simulasi Jaringan Internet",
+                        size=19,
+                        weight=ft.FontWeight.BOLD,
+                        color=TEXT,
+                    ),
+                    ft.Text(
+                        "Monitoring dan evaluasi algoritma Minimum Spanning Tree",
+                        size=10,
+                        color=MUTED,
+                    ),
                 ],
                 spacing=3,
                 expand=True,
             ),
             ft.Container(
                 content=ft.Row(
-                    [ft.Icon(ft.Icons.CIRCLE, color=GREEN, size=9),
-                     ft.Text("LOCAL SIMULATION", color=MUTED, size=9)],
+                    [
+                        ft.Icon(ft.Icons.CIRCLE, color=GREEN, size=9),
+                        ft.Text("LOCAL SIMULATION", color=MUTED, size=9),
+                    ],
                     spacing=7,
                 ),
                 bgcolor=PANEL,
