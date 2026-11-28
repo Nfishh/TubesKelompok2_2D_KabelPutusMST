@@ -86,12 +86,20 @@ class SpatialGraphModel:
             data["broken_reason"] = None
 
     def update_edge_weight(self, u: int, v: int, new_weight: float) -> float:
-        """Mengubah bobot edge dan mengembalikan bobot lama (old weight)."""
-        if not self._graph.has_edge(u, v):
-            raise KeyError(f"Edge ({u}, {v}) tidak ditemukan dalam graf.")
-        
-        old_weight = self._graph[u][v].get("weight", 1.0)
-        self._graph[u][v]["weight"] = new_weight
+        """Mengubah bobot edge dan menyinkronkan status kabel."""
+        eu, ev = self.resolve_edge(u, v)
+        data = self._graph[eu][ev]
+
+        old_weight = data.get("weight", 1.0)
+        data["weight"] = new_weight
+
+        if new_weight >= 9999.0:
+            data["is_broken"] = True
+            data["broken_reason"] = "Dynamic event"
+        else:
+            data["is_broken"] = False
+            data["broken_reason"] = None
+
         return old_weight
 
     def get_node_label(self, node_id: int) -> str:
