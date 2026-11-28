@@ -31,7 +31,11 @@ class ScenarioLoader:
 
         for edge in topology.get("edges", []):
             model.add_weighted_edge(
-                u=edge["from"], v=edge["to"], weight=edge["weight"]
+                u=edge["from"],
+                v=edge["to"],
+                weight=edge["weight"],
+                connection_type=edge.get("connection_type", ""),
+                capacity=edge.get("capacity"),
             )
 
         return model

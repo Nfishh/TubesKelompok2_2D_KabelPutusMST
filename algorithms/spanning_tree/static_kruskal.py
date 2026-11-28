@@ -7,6 +7,8 @@ mst_edges adalah list tuple (u, v, weight), bukan path/rute node.
 Graf proyek berupa DiGraph, tetapi MST dihitung pada representasi tak berarah.
 """
 
+import math
+
 from algorithms.registry import AlgorithmRegistry
 from core.base_algorithm import BaseGraphAlgorithm
 from core.graph_model import SpatialGraphModel
@@ -44,11 +46,13 @@ class StaticKruskal(BaseGraphAlgorithm):
         return True
 
     def _get_undirected_edges(self):
-        """Ambil edge unik; jika ada dua arah, gunakan bobot minimum."""
+        """Ambil edge aktif yang unik; abaikan edge putus (is_broken atau weight >= 9999)."""
         edge_map = {}
         for u, v, data in self.graph.edges(data=True):
-            key = self._edge_key(u, v)
             weight = float(data.get("weight", 1.0))
+            if data.get("is_broken", False) or weight >= 9999.0 or math.isinf(weight):
+                continue
+            key = self._edge_key(u, v)
             if key not in edge_map or weight < edge_map[key]:
                 edge_map[key] = weight
         return [(u, v, w) for (u, v), w in edge_map.items()]

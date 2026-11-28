@@ -108,6 +108,14 @@ class SubtreeRepair(StaticKruskal):
         adjacency = self._tree_adjacency()
         path = self._path_edges(u, v, adjacency)
         if not path:
+            # Jika tidak ada jalur di forest, u dan v berada di komponen terpisah; sambungkan kembali.
+            self.mst_edges.append((u, v, float(new_weight)))
+            self.total_cost = sum(float(e[2]) for e in self.mst_edges)
+            self._sync_mst_map()
+            self.log_step(
+                "MST_FOREST_MERGED",
+                {"added_edge": [u, v], "added_weight": float(new_weight), "new_total_cost": self.total_cost},
+            )
             return
         heaviest = max(path, key=lambda e: e[2])
         if float(new_weight) < float(heaviest[2]):

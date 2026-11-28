@@ -371,4 +371,34 @@ execution_plan:
       type: "DYNAMIC_EDGE_WEIGHT"
       target_edge: [6, 28]
       new_weight: 9999.0
-      description: "Gempa! Kabel Timika-Tigi putus total. MST melakukan reroute."
+      description: "Gempa! Kabel Timika-Tigi putus total. MST melakukan reroute lewat Agats-BMH Kepi dan jalur microwave pedalaman (kapasitas turun 10 -> 0.25)."
+
+    - step: 2
+      type: "DYNAMIC_EDGE_WEIGHT"
+      target_edge: [33, 34]
+      new_weight: 9999.0
+      description: "Kabel laut Serui-Biak putus tersangkut jangkar kapal. Biak dihubungkan ulang lewat Sorendiweri-Numfor-Manokwari; Nabire-Raisei-Ransiki ikut dipakai MST."
+
+    - step: 3
+      type: "DYNAMIC_EDGE_WEIGHT"
+      target_edge: [9, 10]
+      new_weight: 9999.0
+      description: "Menara microwave Kepi Tower tumbang. Jalur cadangan terakhir ke barat terputus: Alor-Kepi (10 node) terpisah dari Giant Component (34 node)."
+
+    - step: 4
+      type: "DYNAMIC_EDGE_WEIGHT"
+      target_edge: [6, 28]
+      new_weight: 205.0
+      description: "Kapal kabel selesai memperbaiki Timika-Tigi. Jaringan tersambung kembali menjadi satu komponen."
+
+    - step: 5
+      type: "DYNAMIC_EDGE_WEIGHT"
+      target_edge: [33, 34]
+      new_weight: 418.0
+      description: "Kabel Serui-Biak pulih. MST kembali memakai rute Biak dan membuang edge Nabire-Raisei."
+
+    - step: 6
+      type: "DYNAMIC_EDGE_WEIGHT"
+      target_edge: [9, 10]
+      new_weight: 250.0
+      description: "Menara Kepi Tower dibangun ulang. Topologi dan MST kembali ke kondisi awal."
