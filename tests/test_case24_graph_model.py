@@ -56,3 +56,32 @@ def test_restore_all_edges(case24_model):
 def test_missing_edge_raises_key_error(case24_model):
     with pytest.raises(KeyError):
         case24_model.resolve_edge(0, 43)
+
+
+def test_update_edge_weight_breaks_edge_with_reverse_lookup(case24_model):
+    # Edge asli adalah (6, 28), tetapi pemanggilan menggunakan (28, 6).
+    old_weight = case24_model.update_edge_weight(28, 6, 9999.0)
+
+    assert old_weight == 205.0
+
+    data = case24_model.get_edge_data(28, 6)
+    assert data["weight"] == 9999.0
+    assert data["is_broken"] is True
+    assert data["broken_reason"] == "Dynamic event"
+    assert data["original_weight"] == 205.0
+
+
+def test_update_edge_weight_restores_edge_metadata(case24_model):
+    # Putuskan kabel terlebih dahulu.
+    case24_model.update_edge_weight(28, 6, 9999.0)
+
+    # Pulihkan kabel menggunakan urutan node terbalik.
+    old_weight = case24_model.update_edge_weight(28, 6, 205.0)
+
+    assert old_weight == 9999.0
+
+    data = case24_model.get_edge_data(6, 28)
+    assert data["weight"] == 205.0
+    assert data["is_broken"] is False
+    assert data["broken_reason"] is None
+    assert data["original_weight"] == 205.0
