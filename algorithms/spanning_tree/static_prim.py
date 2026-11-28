@@ -179,26 +179,37 @@ class StaticPrim(BaseGraphAlgorithm):
         # interface BaseGraphAlgorithm.
         return self._prim()
 
-    def _write_edge_weight(self, u, v, new_weight):
-        """Update arah edge yang tersedia pada DiGraph."""
+    def _write_edge_weight(self, u, v, new_weight, reason=None):
+        """Memperbarui bobot sekaligus status kabel pada DiGraph."""
+        new_weight = float(new_weight)
 
         if self.graph.has_edge(u, v):
-            old = float(self.graph[u][v].get("weight", 1.0))
-            self.graph[u][v]["weight"] = float(new_weight)
-            return old
+            edge_data = self.graph[u][v]
+        elif self.graph.has_edge(v, u):
+            edge_data = self.graph[v][u]
+        else:
+            raise KeyError(f"Edge ({u}, {v}) tidak ditemukan dalam graf.")
 
-        if self.graph.has_edge(v, u):
-            old = float(self.graph[v][u].get("weight", 1.0))
-            self.graph[v][u]["weight"] = float(new_weight)
-            return old
+        old_weight = float(edge_data.get("weight", 1.0))
 
-        raise KeyError(f"Edge ({u}, {v}) tidak ditemukan dalam graf.")
+        edge_data["weight"] = new_weight
+        edge_data["is_broken"] = new_weight >= 9999.0
+        edge_data["broken_reason"] = (
+            reason if new_weight >= 9999.0 else None
+        )
+
+        return old_weight
 
     def handle_dynamic_event(self, event_data):
+        """Menangani event perubahan bobot atau kondisi kabel."""
         u, v = event_data["edge"]
+        new_weight = float(event_data["new_weight"])
 
         old_weight = self._write_edge_weight(
-            u, v, event_data["new_weight"]
+            u,
+            v,
+            new_weight,
+            reason=event_data.get("reason", "Dynamic event"),
         )
 
         self.log_step(
@@ -206,7 +217,9 @@ class StaticPrim(BaseGraphAlgorithm):
             {
                 "target_edge": [u, v],
                 "old_weight": old_weight,
-                "new_weight": float(event_data["new_weight"]),
+                "new_weight": new_weight,
+                "is_broken": new_weight >= 9999.0,
+                "reason": event_data.get("reason"),
             },
         )
 
