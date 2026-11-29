@@ -1,3 +1,5 @@
+import random
+
 import pytest
 
 from cases.scenario_loader import ScenarioLoader
@@ -106,3 +108,35 @@ def test_invalid_disaster_type_raises_value_error():
     sim = PalapaSimulator(CASE_24_PATH)
     with pytest.raises(ValueError):
         sim.get_candidate_edges("tambang")
+
+
+def test_trigger_random_failure_by_disaster_type():
+    rng = random.Random(42)
+
+    sim_nelayan = PalapaSimulator(CASE_24_PATH)
+    res_nelayan = sim_nelayan.trigger_random_failure("nelayan", rng=rng)
+    assert res_nelayan is not None
+    assert res_nelayan["disaster_type"] == "nelayan"
+    assert res_nelayan["connection_type"].startswith("OSP Laut")
+    assert len(sim_nelayan.get_state_summary()["broken_edges"]) == 1
+
+    sim_galian = PalapaSimulator(CASE_24_PATH)
+    res_galian = sim_galian.trigger_random_failure("proyek_galian", rng=rng)
+    assert res_galian is not None
+    assert res_galian["disaster_type"] == "proyek_galian"
+    assert res_galian["connection_type"] == "OSP Darat"
+    assert len(sim_galian.get_state_summary()["broken_edges"]) == 1
+
+    sim_gempa = PalapaSimulator(CASE_24_PATH)
+    res_gempa = sim_gempa.trigger_random_failure("gempa", rng=rng)
+    assert res_gempa is not None
+    assert res_gempa["disaster_type"] == "gempa"
+    assert len(sim_gempa.get_state_summary()["broken_edges"]) == 1
+
+
+def test_trigger_random_failure_returns_none_when_exhausted():
+    sim = PalapaSimulator(CASE_24_PATH)
+    for u, v in sim.get_candidate_edges("proyek_galian"):
+        sim.break_edge(u, v, reason="Setup")
+
+    assert sim.trigger_random_failure("proyek_galian") is None

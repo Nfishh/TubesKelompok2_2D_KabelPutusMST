@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
@@ -80,6 +81,24 @@ class PalapaSimulator:
             if matcher(data.get("connection_type", "")):
                 candidates.append((u, v))
         return candidates
+
+    def trigger_random_failure(
+        self, disaster_type: str, rng: Optional[random.Random] = None
+    ) -> Optional[Dict[str, Any]]:
+        """Memutus tepat 1 edge aktif secara acak sesuai kategori bencana."""
+        key = disaster_type.strip().lower()
+        candidates = self.get_candidate_edges(key)
+        if not candidates:
+            return None
+
+        chooser = rng if rng is not None else random
+        u, v = chooser.choice(candidates)
+        reason = self.DISASTER_RULES[key]["label"]
+
+        result = self.break_edge(u, v, reason=reason)
+        if result is not None:
+            result["disaster_type"] = key
+        return result
 
     def break_edge(
         self, u: int, v: int, reason: str = "Manual", broken_weight: float = 9999.0
