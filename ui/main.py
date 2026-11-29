@@ -495,7 +495,7 @@ def main(page: ft.Page):
             )
 
         return ft.Container(
-            width=225,
+            
             bgcolor=PANEL,
             border=ft.Border.all(1, BORDER),
             border_radius=12,
@@ -518,13 +518,14 @@ def main(page: ft.Page):
                         ]
                     ),
 
-                    ft.Column(
+                    ft.Row(
                         controls=edge_items,
                         spacing=8,
                         scroll=ft.ScrollMode.AUTO,
                         expand=True,
                     ),
                 ],
+                expand=True,
                 spacing=12,
             ),
         )
@@ -715,8 +716,9 @@ def main(page: ft.Page):
                 section_title("Ringkasan Tahapan"),
                 result_rows,
             ],
+            scroll=ft.ScrollMode.AUTO,
             spacing=10,
-            expand=True,
+            expand=True
         ),
     )
 
@@ -772,7 +774,8 @@ def main(page: ft.Page):
             [
                 header,
                 metrics,
-                ft.Row([edge_card, graph_panel, detail_panel], expand=True, spacing=12),
+                ft.Row([graph_panel, detail_panel], expand=True, spacing=12, vertical_alignment=ft.CrossAxisAlignment.STRETCH),
+                edge_card,
             ],
             expand=True,
             spacing=14,

@@ -513,7 +513,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
         undirected,
         pos,
         ax=ax,
-        node_size=330,
+        node_size=500,
         node_color="#172b46",
         edgecolors="#56b4ff",
         linewidths=1.4,
@@ -529,33 +529,34 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
         pos,
         labels=labels,
         ax=ax,
-        font_size=7.2,
+        font_size=5.5,
         font_color="#e6edf7",
-        font_weight="medium",
+        font_weight="bold",
     )
 
+    #tidak perlu cetak edge weight karena sudah ada di tooltip
     # Bobot edge MST.
-    edge_labels = {
-        (u, v): f"{weight:g}"
-        for u, v, weight in mst_edges
-        if undirected.has_edge(u, v)
-        and not undirected[u][v].get("is_broken", False)
-    }
+    # edge_labels = {
+    #     (u, v): f"{weight:g}"
+    #     for u, v, weight in mst_edges
+    #     if undirected.has_edge(u, v)
+    #     and not undirected[u][v].get("is_broken", False)
+    # }
 
-    if edge_labels:
-        nx.draw_networkx_edge_labels(
-            undirected,
-            pos,
-            edge_labels=edge_labels,
-            ax=ax,
-            font_size=6.5,
-            font_color="#d5e7ff",
-            bbox={
-                "alpha": 0.65,
-                "color": "#0b1220",
-                "pad": 1,
-            },
-        )
+    # if edge_labels:
+    #     nx.draw_networkx_edge_labels(
+    #         undirected,
+    #         pos,
+    #         edge_labels=edge_labels,
+    #         ax=ax,
+    #         font_size=6.5,
+    #         font_color="#d5e7ff",
+    #         bbox={
+    #             "alpha": 0.65,
+    #             "color": "#0b1220",
+    #             "pad": 1,
+    #         },
+    #     )
 
     ax.legend(
         handles=[
