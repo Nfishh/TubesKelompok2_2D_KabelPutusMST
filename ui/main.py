@@ -37,29 +37,10 @@ def main(page: ft.Page):
         page.add(ft.Text("Tidak ada file skenario YAML di cases/scenarios.", color=RED))
         return
 
-    selected_scenario = scenarios[0]["path"]
+    scenario = scenarios[23]["path"]
     selected_algorithm = "dynamic_hdt"
     current_session = None
-    selected_snapshot_index = 0
-
-    scenario_dropdown = ft.Dropdown(
-        label="Pilih skenario",
-        value=selected_scenario,
-        options=[
-            ft.DropdownOption(
-                key=item["path"],
-                text=f"{item['case_id']} · {item['title'][:34]}",
-            )
-            for item in scenarios
-        ],
-        text_size=12,
-        border_color=BORDER,
-        focused_border_color=BLUE,
-        filled=True,
-        fill_color=PANEL_2,
-        color=TEXT,
-        label_style=ft.TextStyle(color=MUTED),
-    )
+    snapshot_index = 0
 
     algorithm_dropdown = ft.Dropdown(
         label="Algoritma MST",
@@ -67,21 +48,6 @@ def main(page: ft.Page):
         options=[
             ft.DropdownOption(key=key, text=label)
             for key, label in ALGORITHM_LABELS.items()
-        ],
-        text_size=12,
-        border_color=BORDER,
-        focused_border_color=BLUE,
-        filled=True,
-        fill_color=PANEL_2,
-        color=TEXT,
-        label_style=ft.TextStyle(color=MUTED),
-    )
-
-    snapshot_dropdown = ft.Dropdown(
-        label="Riwayat simulasi",
-        value="0",
-        options=[
-            ft.DropdownOption(key="0", text="Kondisi awal"),
         ],
         text_size=12,
         border_color=BORDER,
@@ -170,28 +136,17 @@ def main(page: ft.Page):
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
 
-    def on_scenario_change(e):
-        nonlocal selected_scenario
-        selected_scenario = e.control.value
-
     def on_algorithm_change(e):
         nonlocal selected_algorithm
         selected_algorithm = e.control.value
 
-    def on_snapshot_change(e):
-        nonlocal selected_snapshot_index
-        selected_snapshot_index = int(e.control.value)
-        refresh_graph()
-
-    scenario_dropdown.on_select = on_scenario_change
     algorithm_dropdown.on_select = on_algorithm_change
-    snapshot_dropdown.on_select = on_snapshot_change
 
     def refresh_graph():
         if current_session is None:
             return
 
-        snapshot = current_session.get_snapshot(selected_snapshot_index)
+        snapshot = current_session.get_snapshot(snapshot_index)
 
         graph_image.src = render_graph(snapshot)
         graph_image.visible = True
@@ -204,7 +159,7 @@ def main(page: ft.Page):
         if current_session is None:
             return
 
-        snapshot = current_session.get_snapshot(selected_snapshot_index)
+        snapshot = current_session.get_snapshot(snapshot_index)
 
         mst_edges = snapshot["mst_edges"]
         total_cost = snapshot["total_cost"]
@@ -282,9 +237,6 @@ def main(page: ft.Page):
                 )
             )
 
-        snapshot_dropdown.options = options
-        snapshot_dropdown.value = str(selected_snapshot_index)
-
     def update_result_rows():
         result_rows.controls.clear()
 
@@ -324,7 +276,7 @@ def main(page: ft.Page):
             )
 
     def run_simulation(e=None):
-        nonlocal current_session, selected_snapshot_index
+        nonlocal current_session, snapshot_index
 
         run_button.disabled = True
         status_text.value = "Membuat sesi simulasi..."
@@ -333,11 +285,11 @@ def main(page: ft.Page):
 
         try:
             current_session = create_session(
-                selected_scenario,
+                scenario,
                 selected_algorithm,
             )
 
-            selected_snapshot_index = 0
+            snapshot_index = 0
             update_history_dropdown()
             refresh_graph()
 
@@ -359,7 +311,7 @@ def main(page: ft.Page):
             page.update()
 
     def run_next_event(e=None):
-        nonlocal selected_snapshot_index
+        nonlocal snapshot_index
 
         if current_session is None:
             status_text.value = "Mulai sesi simulasi terlebih dahulu."
@@ -382,7 +334,7 @@ def main(page: ft.Page):
         try:
             current_session.run_next_event()
 
-            selected_snapshot_index = len(current_session.snapshots) - 1
+            snapshot_index = len(current_session.snapshots) - 1
 
             update_history_dropdown()
             refresh_graph()
@@ -390,7 +342,7 @@ def main(page: ft.Page):
 
             completed = current_session.is_completed
             total_events = len(current_session.events)
-            completed_events = selected_snapshot_index
+            completed_events = snapshot_index
 
             if completed:
                 status_text.value = (
@@ -414,18 +366,18 @@ def main(page: ft.Page):
 
 
     def reset_simulation(e=None):
-        nonlocal current_session, selected_snapshot_index
+        nonlocal current_session, snapshot_index
 
         try:
             if current_session is not None:
                 current_session.reset()
             else:
                 current_session = create_session(
-                    selected_scenario,
+                    scenario,
                     selected_algorithm,
                 )
 
-            selected_snapshot_index = 0
+            snapshot_index = 0
 
             update_history_dropdown()
             refresh_graph()
@@ -528,9 +480,9 @@ def main(page: ft.Page):
                 ),
                 ft.Divider(color=BORDER, height=24),
                 label("Konfigurasi simulasi"),
-                scenario_dropdown,
+                #scenario_dropdown,
                 algorithm_dropdown,
-                snapshot_dropdown,
+                #snapshot_dropdown,
                 ft.Divider(color=BORDER, height=18),
                 label("Kontrol simulasi"),
                 run_button,
