@@ -62,6 +62,18 @@ def main(page: ft.Page):
         label_style=ft.TextStyle(color=MUTED),
     )
 
+    edge_dropdown = ft.Dropdown(
+        label="Pilih Edge",
+        options=[],
+        text_size=11,
+        border_color=BORDER,
+        focused_border_color=BLUE,
+        filled=True,
+        fill_color=PANEL_2,
+        color=TEXT,
+        label_style=ft.TextStyle(color=MUTED),
+    )
+
     status_text = ft.Text(
         "Pilih skenario dan algoritma, lalu jalankan simulasi.",
         color=MUTED,
@@ -246,6 +258,21 @@ def main(page: ft.Page):
                 f"Bobot MST awal: {total_cost:,.2f}"
             )
 
+    def update_edge_dropdown():
+        if current_session is None:
+            edge_dropdown.options = []
+            edge_dropdown.value = None
+            return
+
+        edges = current_session.list_edges()
+        valid_keys = {e["key"] for e in edges}
+        edge_dropdown.options = [
+            ft.DropdownOption(key=e["key"], text=e["label"])
+            for e in edges
+        ]
+        if edge_dropdown.value not in valid_keys:
+            edge_dropdown.value = edges[0]["key"] if edges else None
+
     def update_history_dropdown():
         if current_session is None:
             return
@@ -320,6 +347,7 @@ def main(page: ft.Page):
             )
 
             snapshot_index = 0
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
 
@@ -369,6 +397,7 @@ def main(page: ft.Page):
 
             snapshot_index = len(current_session.snapshots) - 1
 
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
             update_result_rows()
@@ -418,6 +447,7 @@ def main(page: ft.Page):
                 return
 
             snapshot_index = len(current_session.snapshots) - 1
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
             update_result_rows()
@@ -430,6 +460,100 @@ def main(page: ft.Page):
             status_text.color = RED
         except Exception as exc:
             status_text.value = f"Gagal simulasi {label_name}: {exc}"
+            status_text.color = RED
+
+        page.update()
+
+    def _parse_selected_edge():
+        if not edge_dropdown.value:
+            return None
+        parts = edge_dropdown.value.split("-")
+        if len(parts) != 2:
+            return None
+        return int(parts[0]), int(parts[1])
+
+    def run_manual_break(e=None):
+        nonlocal snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        selected = _parse_selected_edge()
+        if selected is None:
+            status_text.value = "Pilih edge terlebih dahulu."
+            status_text.color = "#F3C969"
+            page.update()
+            return
+
+        u, v = selected
+        try:
+            snap = current_session.break_edge_manual(u, v, reason="Manual")
+            if snap is None:
+                status_text.value = f"Edge ({u}, {v}) sudah dalam kondisi putus."
+                status_text.color = "#F3C969"
+                page.update()
+                return
+
+            snapshot_index = len(current_session.snapshots) - 1
+            update_edge_dropdown()
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            ev = snap.get("event_result") or {}
+            status_text.value = (
+                f"[Manual] Edge {ev.get('target_edge')} diputus "
+                f"({ev.get('connection_type', '')})."
+            )
+            status_text.color = RED
+        except Exception as exc:
+            status_text.value = f"Gagal memutus edge: {exc}"
+            status_text.color = RED
+
+        page.update()
+
+    def run_manual_restore(e=None):
+        nonlocal snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        selected = _parse_selected_edge()
+        if selected is None:
+            status_text.value = "Pilih edge terlebih dahulu."
+            status_text.color = "#F3C969"
+            page.update()
+            return
+
+        u, v = selected
+        try:
+            snap = current_session.restore_edge_manual(u, v)
+            if snap is None:
+                status_text.value = f"Edge ({u}, {v}) sudah aktif."
+                status_text.color = "#F3C969"
+                page.update()
+                return
+
+            snapshot_index = len(current_session.snapshots) - 1
+            update_edge_dropdown()
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            ev = snap.get("event_result") or {}
+            status_text.value = (
+                f"[Pemulihan] Edge {ev.get('target_edge')} dipulihkan "
+                f"({ev.get('connection_type', '')})."
+            )
+            status_text.color = GREEN
+        except Exception as exc:
+            status_text.value = f"Gagal memulihkan edge: {exc}"
             status_text.color = RED
 
         page.update()
@@ -448,6 +572,7 @@ def main(page: ft.Page):
 
             snapshot_index = 0
 
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
             update_result_rows()
@@ -631,6 +756,24 @@ def main(page: ft.Page):
         height=40,
     )
 
+    break_edge_button = ft.OutlinedButton(
+        content="Putus",
+        icon=ft.Icons.LINK_OFF_ROUNDED,
+        on_click=run_manual_break,
+        style=ft.ButtonStyle(color=RED),
+        height=40,
+        expand=True,
+    )
+
+    restore_edge_button = ft.OutlinedButton(
+        content="Pulihkan",
+        icon=ft.Icons.LINK_ROUNDED,
+        on_click=run_manual_restore,
+        style=ft.ButtonStyle(color=GREEN),
+        height=40,
+        expand=True,
+    )
+
     sidebar = ft.Container(
         width=250,
         bgcolor="#0E1929",
@@ -682,6 +825,10 @@ def main(page: ft.Page):
                 nelayan_button,
                 galian_button,
                 gempa_button,
+                ft.Divider(color=BORDER, height=18),
+                label("Kontrol edge manual"),
+                edge_dropdown,
+                ft.Row([break_edge_button, restore_edge_button], spacing=8),
                 ft.Container(height=8),
                 ft.Container(
                     bgcolor=PANEL,

@@ -225,6 +225,118 @@ class MSTSimulationSession:
 
         return self.snapshots[-1]
 
+    def list_edges(self) -> list[dict[str, Any]]:
+        """Mengembalikan daftar seluruh edge beserta status aktif/putus untuk dropdown UI."""
+        edges = []
+        for u, v, data in self.model.nx_graph.edges(data=True):
+            weight = float(data.get("weight", 1.0))
+            is_broken = bool(data.get("is_broken", False) or weight >= 9999.0)
+            name_u = self.model.nx_graph.nodes[u].get("label", str(u))
+            name_v = self.model.nx_graph.nodes[v].get("label", str(v))
+            conn_type = data.get("connection_type", "")
+            status_tag = "[PUTUS]" if is_broken else "[AKTIF]"
+            edges.append({
+                "key": f"{u}-{v}",
+                "u": u,
+                "v": v,
+                "label": f"{status_tag} {name_u} - {name_v} ({conn_type})",
+                "connection_type": conn_type,
+                "weight": weight,
+                "original_weight": float(data.get("original_weight", weight)),
+                "is_broken": is_broken,
+            })
+        return edges
+
+    def break_edge_manual(
+        self, u: int, v: int, reason: str = "Manual"
+    ) -> dict | None:
+        """Memutus satu edge spesifik secara bebas dan menyimpan snapshot."""
+        res = self.simulator.break_edge(u, v, reason=reason)
+        if res is None:
+            return None
+
+        elapsed = (
+            float(res["benchmark"][0]["elapsed_ms"])
+            if res.get("benchmark")
+            else 0.0
+        )
+        self.total_ms += elapsed
+
+        eu, ev = res["edge"]
+        label_u = self.model.get_node_label(eu)
+        label_v = self.model.get_node_label(ev)
+        conn_type = res.get("connection_type", "")
+        event_id = f"M{len(self.event_results) + 1}"
+
+        summary = self.simulator.get_state_summary()
+        result = {
+            "event_id": event_id,
+            "description": f"{reason}: {label_u} - {label_v} putus ({conn_type})",
+            "status": "applied",
+            "target_edge": [eu, ev],
+            "new_weight": float(res["new_weight"]),
+            "action": "break",
+            "connection_type": conn_type,
+            "reason": reason,
+            "elapsed_ms": elapsed,
+            "cost": float(summary["total_mst_cost"]),
+            "mst_edges": list(summary["mst_edges"]),
+            "benchmark": list(res.get("benchmark", [])),
+        }
+
+        self.event_results.append(result)
+        self._save_snapshot(
+            stage=event_id,
+            title=f"Putus Manual ({event_id})",
+            event_result=result,
+            elapsed_ms=elapsed,
+        )
+        return self.snapshots[-1]
+
+    def restore_edge_manual(self, u: int, v: int) -> dict | None:
+        """Memulihkan satu edge yang putus ke bobot aslinya dan menyimpan snapshot."""
+        res = self.simulator.restore_edge(u, v)
+        if res is None:
+            return None
+
+        elapsed = (
+            float(res["benchmark"][0]["elapsed_ms"])
+            if res.get("benchmark")
+            else 0.0
+        )
+        self.total_ms += elapsed
+
+        eu, ev = res["edge"]
+        label_u = self.model.get_node_label(eu)
+        label_v = self.model.get_node_label(ev)
+        conn_type = res.get("connection_type", "")
+        event_id = f"R{len(self.event_results) + 1}"
+
+        summary = self.simulator.get_state_summary()
+        result = {
+            "event_id": event_id,
+            "description": f"Pemulihan: {label_u} - {label_v} aktif kembali ({conn_type})",
+            "status": "applied",
+            "target_edge": [eu, ev],
+            "new_weight": float(res["restored_weight"]),
+            "action": "restore",
+            "connection_type": conn_type,
+            "reason": "Pemulihan Manual",
+            "elapsed_ms": elapsed,
+            "cost": float(summary["total_mst_cost"]),
+            "mst_edges": list(summary["mst_edges"]),
+            "benchmark": list(res.get("benchmark", [])),
+        }
+
+        self.event_results.append(result)
+        self._save_snapshot(
+            stage=event_id,
+            title=f"Pulihkan ({event_id})",
+            event_result=result,
+            elapsed_ms=elapsed,
+        )
+        return self.snapshots[-1]
+
     def get_snapshot(self, index: int) -> dict:
         """Mengambil snapshot berdasarkan indeks tahap."""
         if not 0 <= index < len(self.snapshots):
