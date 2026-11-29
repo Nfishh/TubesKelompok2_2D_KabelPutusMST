@@ -77,17 +77,32 @@ class DynamicHDT(SubtreeRepair):
                 return selected
         return None
 
+
+    def _write_edge_weight(self, u, v, new_weight):
+        """Perbarui bobot graf dan sinkronkan indeks hierarki."""
+        old_weight = super()._write_edge_weight(u, v, new_weight)
+
+        # Indeks harus mencerminkan graf terbaru sebelum proses repair.
+        self._build_level_index()
+
+        return old_weight
     def handle_dynamic_event(self, event_data):
         # SubtreeRepair menerapkan perubahan bobot dan memperbaiki tree.
+        # _write_edge_weight yang dioverride akan memperbarui indeks
+        # sebelum pencarian replacement edge dilakukan.
         result = super().handle_dynamic_event(event_data)
-        # Refresh hierarki setelah mutasi agar indeks selalu mencerminkan graf.
-        self._build_level_index()
+
         self.log_step(
             "HDT_DYNAMIC_UPDATE_COMPLETED",
-            {"mst_edge_count": len(self.mst_edges), "total_cost": self.total_cost,
-            "indexed_edges": len(self.edge_levels)},
+            {
+                "mst_edge_count": len(self.mst_edges),
+                "total_cost": self.total_cost,
+                "indexed_edges": len(self.edge_levels),
+            },
         )
+
         return result
+
 
 
 AlgorithmRegistry.register("dynamic_hdt", DynamicHDT)

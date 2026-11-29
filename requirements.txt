@@ -10,3 +10,5 @@ openpyxl>=3.1.0
 
 # --- Optional/Development: Testing & Code Quality ---
 pytest>=7.0.0
+
+flet>=1.1.4

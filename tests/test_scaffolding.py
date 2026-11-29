@@ -2,7 +2,8 @@ import traceback
 from typing import Type
 from cases.scenario_loader import ScenarioLoader
 from core.base_algorithm import BaseGraphAlgorithm
-
+from types import SimpleNamespace
+from unittest.mock import patch
 
 class SOTAScaffoldingAuditor:
     """Modul Scaffolding untuk mendiagnosis dan membedah eror pada algoritma SOTA mahasiswa."""
@@ -104,3 +105,164 @@ def test_static_dijkstra_baseline():
 
     auditor = SOTAScaffoldingAuditor(StaticDijkstra, str(DEFAULT_YAML_SCENARIO))
     assert auditor.run_full_diagnostic() is True
+
+def test_auditor_rejects_invalid_algorithm_class(capsys):
+    """Memastikan auditor menolak kelas yang bukan turunan BaseGraphAlgorithm."""
+
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class InvalidAlgorithm:
+        pass
+
+    auditor = SOTAScaffoldingAuditor(
+        InvalidAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+    captured = capsys.readouterr()
+    assert "Kelas harus menuruni 'BaseGraphAlgorithm'" in captured.out
+
+def test_auditor_handles_initialization_error(capsys):
+    """Memastikan auditor menangani kegagalan inisialisasi algoritma."""
+
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class BrokenAlgorithm(BaseGraphAlgorithm):
+        def __init__(self, model):
+            raise RuntimeError("Initialization failed")
+
+        def run(self, start_node=None, goal_node=None):
+            return [], 0
+
+        def handle_dynamic_event(self, event_data):
+            return [], 0
+
+    auditor = SOTAScaffoldingAuditor(
+        BrokenAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+    assert auditor.solver is None
+
+    captured = capsys.readouterr()
+    assert "Initialization failed" in captured.out
+
+def test_auditor_rejects_empty_initial_path():
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class EmptyPathAlgorithm(BaseGraphAlgorithm):
+        def run(self, start_node=None, goal_node=None):
+            return [], 0
+
+        def handle_dynamic_event(self, event_data):
+            return [], 0
+
+    auditor = SOTAScaffoldingAuditor(
+        EmptyPathAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+def test_auditor_rejects_incorrect_initial_path(capsys):
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class WrongPathAlgorithm(BaseGraphAlgorithm):
+        def run(self, start_node=None, goal_node=None):
+            return ["WRONG", goal_node], 10
+
+        def handle_dynamic_event(self, event_data):
+            return [], 0
+
+    auditor = SOTAScaffoldingAuditor(
+        WrongPathAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+    captured = capsys.readouterr()
+    assert "Rute salah!" in captured.out
+
+def test_auditor_handles_initial_run_exception(capsys):
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class CrashingAlgorithm(BaseGraphAlgorithm):
+        def run(self, start_node=None, goal_node=None):
+            raise RuntimeError("Initial run failed")
+
+        def handle_dynamic_event(self, event_data):
+            return [], 0
+
+    auditor = SOTAScaffoldingAuditor(
+        CrashingAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+    captured = capsys.readouterr()
+    assert "Crash pada method run()" in captured.out
+
+def test_auditor_rejects_empty_dynamic_event_path(capsys):
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class EmptyDynamicPathAlgorithm(BaseGraphAlgorithm):
+        def run(self, start_node=None, goal_node=None):
+            return [start_node, goal_node], 10
+
+        def handle_dynamic_event(self, event_data):
+            return [], 0
+
+    auditor = SOTAScaffoldingAuditor(
+        EmptyDynamicPathAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+    captured = capsys.readouterr()
+    assert "Rute tidak valid" in captured.out
+
+def test_auditor_handles_dynamic_event_exception(capsys):
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class CrashingDynamicAlgorithm(BaseGraphAlgorithm):
+        def run(self, start_node=None, goal_node=None):
+            return [start_node, goal_node], 10
+
+        def handle_dynamic_event(self, event_data):
+            raise RuntimeError("Dynamic event failed")
+
+    auditor = SOTAScaffoldingAuditor(
+        CrashingDynamicAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+    captured = capsys.readouterr()
+    assert "Crash pada handle_dynamic_event()" in captured.out
+
+def test_auditor_rejects_empty_trace_logs(capsys):
+    from config.settings import DEFAULT_YAML_SCENARIO
+
+    class NoTraceAlgorithm(BaseGraphAlgorithm):
+        def run(self, start_node=None, goal_node=None):
+            return [start_node, goal_node], 10
+
+        def handle_dynamic_event(self, event_data):
+            return [event_data["start"], event_data["goal"]], 10
+
+    auditor = SOTAScaffoldingAuditor(
+        NoTraceAlgorithm,
+        str(DEFAULT_YAML_SCENARIO),
+    )
+
+    assert auditor.run_full_diagnostic() is False
+
+    captured = capsys.readouterr()
+    assert "'delta_logs' kosong!" in captured.out

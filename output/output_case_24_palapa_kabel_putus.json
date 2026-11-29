@@ -1,0 +1,1514 @@
+{
+  "metadata": {
+    "case_id": "case_24_palapa_kabel_putus",
+    "title": "Palapa Ring Timur: Simulasi Failover MST Akibat Kabel Putus",
+    "description": "Pemodelan Giant Component jaringan Palapa Ring Timur. Mensimulasikan algoritma Minimum Spanning Tree (MST) untuk rerouting saat terjadi kegagalan infrastruktur (kabel laut putus atau menara microwave tumbang).",
+    "algorithm": "DynamicHDT"
+  },
+  "total_steps": 54,
+  "initial_topology": {
+    "nodes": [
+      {
+        "id": 0,
+        "label": "Alor",
+        "pos": [
+          70.0,
+          -675.0
+        ]
+      },
+      {
+        "id": 1,
+        "label": "Wetar",
+        "pos": [
+          195.0,
+          -650.0
+        ]
+      },
+      {
+        "id": 2,
+        "label": "Tiakur",
+        "pos": [
+          300.0,
+          -670.0
+        ]
+      },
+      {
+        "id": 3,
+        "label": "Saumlaki",
+        "pos": [
+          550.0,
+          -650.0
+        ]
+      },
+      {
+        "id": 4,
+        "label": "Tual",
+        "pos": [
+          650.0,
+          -500.0
+        ]
+      },
+      {
+        "id": 5,
+        "label": "Dobo",
+        "pos": [
+          765.0,
+          -495.0
+        ]
+      },
+      {
+        "id": 6,
+        "label": "Timika",
+        "pos": [
+          955.0,
+          -415.0
+        ]
+      },
+      {
+        "id": 7,
+        "label": "Agats",
+        "pos": [
+          1036.0,
+          -480.0
+        ]
+      },
+      {
+        "id": 8,
+        "label": "BMH Kepi",
+        "pos": [
+          1110.0,
+          -580.0
+        ]
+      },
+      {
+        "id": 9,
+        "label": "Kepi Tower",
+        "pos": [
+          1130.0,
+          -555.0
+        ]
+      },
+      {
+        "id": 10,
+        "label": "Tanah Merah",
+        "pos": [
+          1190.0,
+          -525.0
+        ]
+      },
+      {
+        "id": 11,
+        "label": "Muting",
+        "pos": [
+          1225.0,
+          -590.0
+        ]
+      },
+      {
+        "id": 12,
+        "label": "Merauke",
+        "pos": [
+          1205.0,
+          -700.0
+        ]
+      },
+      {
+        "id": 13,
+        "label": "Waropko",
+        "pos": [
+          1225.0,
+          -485.0
+        ]
+      },
+      {
+        "id": 14,
+        "label": "Oksibil",
+        "pos": [
+          1220.0,
+          -445.0
+        ]
+      },
+      {
+        "id": 15,
+        "label": "Dekai",
+        "pos": [
+          1150.0,
+          -440.0
+        ]
+      },
+      {
+        "id": 16,
+        "label": "Sumohai",
+        "pos": [
+          1125.0,
+          -410.0
+        ]
+      },
+      {
+        "id": 17,
+        "label": "Kenyam",
+        "pos": [
+          1060.0,
+          -415.0
+        ]
+      },
+      {
+        "id": 18,
+        "label": "Wamena",
+        "pos": [
+          1095.0,
+          -390.0
+        ]
+      },
+      {
+        "id": 19,
+        "label": "Elelim",
+        "pos": [
+          1135.0,
+          -365.0
+        ]
+      },
+      {
+        "id": 20,
+        "label": "Arso",
+        "pos": [
+          1215.0,
+          -295.0
+        ]
+      },
+      {
+        "id": 21,
+        "label": "Kobakma",
+        "pos": [
+          1105.0,
+          -355.0
+        ]
+      },
+      {
+        "id": 22,
+        "label": "Tiom",
+        "pos": [
+          1045.0,
+          -385.0
+        ]
+      },
+      {
+        "id": 23,
+        "label": "Karubaga",
+        "pos": [
+          1065.0,
+          -350.0
+        ]
+      },
+      {
+        "id": 24,
+        "label": "Kota Mulia",
+        "pos": [
+          1025.0,
+          -355.0
+        ]
+      },
+      {
+        "id": 25,
+        "label": "Ilaga",
+        "pos": [
+          995.0,
+          -385.0
+        ]
+      },
+      {
+        "id": 26,
+        "label": "Sugapa",
+        "pos": [
+          960.0,
+          -360.0
+        ]
+      },
+      {
+        "id": 27,
+        "label": "Enarotali",
+        "pos": [
+          920.0,
+          -380.0
+        ]
+      },
+      {
+        "id": 28,
+        "label": "Tigi",
+        "pos": [
+          910.0,
+          -395.0
+        ]
+      },
+      {
+        "id": 29,
+        "label": "Kigamani",
+        "pos": [
+          875.0,
+          -375.0
+        ]
+      },
+      {
+        "id": 30,
+        "label": "Nabire",
+        "pos": [
+          845.0,
+          -330.0
+        ]
+      },
+      {
+        "id": 31,
+        "label": "Raisei",
+        "pos": [
+          780.0,
+          -290.0
+        ]
+      },
+      {
+        "id": 32,
+        "label": "Botawa",
+        "pos": [
+          920.0,
+          -265.0
+        ]
+      },
+      {
+        "id": 33,
+        "label": "Serui",
+        "pos": [
+          900.0,
+          -225.0
+        ]
+      },
+      {
+        "id": 34,
+        "label": "Biak",
+        "pos": [
+          895.0,
+          -180.0
+        ]
+      },
+      {
+        "id": 35,
+        "label": "Sorendiweri",
+        "pos": [
+          870.0,
+          -140.0
+        ]
+      },
+      {
+        "id": 36,
+        "label": "Numfor",
+        "pos": [
+          810.0,
+          -165.0
+        ]
+      },
+      {
+        "id": 37,
+        "label": "Manokwari",
+        "pos": [
+          745.0,
+          -145.0
+        ]
+      },
+      {
+        "id": 38,
+        "label": "Ransiki",
+        "pos": [
+          750.0,
+          -205.0
+        ]
+      },
+      {
+        "id": 39,
+        "label": "Bintuni",
+        "pos": [
+          715.0,
+          -240.0
+        ]
+      },
+      {
+        "id": 40,
+        "label": "Teminabuan",
+        "pos": [
+          610.0,
+          -200.0
+        ]
+      },
+      {
+        "id": 41,
+        "label": "Aifat",
+        "pos": [
+          645.0,
+          -180.0
+        ]
+      },
+      {
+        "id": 42,
+        "label": "Sorong",
+        "pos": [
+          555.0,
+          -155.0
+        ]
+      },
+      {
+        "id": 43,
+        "label": "FEF",
+        "pos": [
+          630.0,
+          -135.0
+        ]
+      }
+    ],
+    "edges": [
+      {
+        "from": 0,
+        "to": 1,
+        "weight": 771.0
+      },
+      {
+        "from": 1,
+        "to": 2,
+        "weight": 585.0
+      },
+      {
+        "from": 2,
+        "to": 3,
+        "weight": 1242.0
+      },
+      {
+        "from": 3,
+        "to": 4,
+        "weight": 1170.0
+      },
+      {
+        "from": 4,
+        "to": 5,
+        "weight": 714.0
+      },
+      {
+        "from": 5,
+        "to": 6,
+        "weight": 1140.0
+      },
+      {
+        "from": 6,
+        "to": 7,
+        "weight": 406.0
+      },
+      {
+        "from": 6,
+        "to": 28,
+        "weight": 9999.0
+      },
+      {
+        "from": 7,
+        "to": 8,
+        "weight": 576.0
+      },
+      {
+        "from": 8,
+        "to": 9,
+        "weight": 57.0
+      },
+      {
+        "from": 9,
+        "to": 10,
+        "weight": 250.0
+      },
+      {
+        "from": 10,
+        "to": 11,
+        "weight": 192.0
+      },
+      {
+        "from": 10,
+        "to": 13,
+        "weight": 121.0
+      },
+      {
+        "from": 11,
+        "to": 12,
+        "weight": 231.0
+      },
+      {
+        "from": 13,
+        "to": 14,
+        "weight": 200.0
+      },
+      {
+        "from": 14,
+        "to": 15,
+        "weight": 250.0
+      },
+      {
+        "from": 15,
+        "to": 16,
+        "weight": 200.0
+      },
+      {
+        "from": 16,
+        "to": 17,
+        "weight": 350.0
+      },
+      {
+        "from": 17,
+        "to": 18,
+        "weight": 300.0
+      },
+      {
+        "from": 18,
+        "to": 19,
+        "weight": 300.0
+      },
+      {
+        "from": 19,
+        "to": 20,
+        "weight": 400.0
+      },
+      {
+        "from": 19,
+        "to": 21,
+        "weight": 300.0
+      },
+      {
+        "from": 21,
+        "to": 22,
+        "weight": 350.0
+      },
+      {
+        "from": 22,
+        "to": 23,
+        "weight": 250.0
+      },
+      {
+        "from": 23,
+        "to": 24,
+        "weight": 200.0
+      },
+      {
+        "from": 24,
+        "to": 25,
+        "weight": 350.0
+      },
+      {
+        "from": 25,
+        "to": 26,
+        "weight": 300.0
+      },
+      {
+        "from": 26,
+        "to": 27,
+        "weight": 300.0
+      },
+      {
+        "from": 27,
+        "to": 29,
+        "weight": 67.0
+      },
+      {
+        "from": 28,
+        "to": 27,
+        "weight": 29.0
+      },
+      {
+        "from": 29,
+        "to": 30,
+        "weight": 201.0
+      },
+      {
+        "from": 30,
+        "to": 32,
+        "weight": 382.0
+      },
+      {
+        "from": 30,
+        "to": 31,
+        "weight": 534.0
+      },
+      {
+        "from": 31,
+        "to": 38,
+        "weight": 356.0
+      },
+      {
+        "from": 32,
+        "to": 33,
+        "weight": 88.0
+      },
+      {
+        "from": 33,
+        "to": 34,
+        "weight": 418.0
+      },
+      {
+        "from": 34,
+        "to": 35,
+        "weight": 200.0
+      },
+      {
+        "from": 35,
+        "to": 36,
+        "weight": 351.0
+      },
+      {
+        "from": 36,
+        "to": 37,
+        "weight": 279.0
+      },
+      {
+        "from": 37,
+        "to": 38,
+        "weight": 113.0
+      },
+      {
+        "from": 38,
+        "to": 39,
+        "weight": 177.0
+      },
+      {
+        "from": 39,
+        "to": 40,
+        "weight": 516.0
+      },
+      {
+        "from": 40,
+        "to": 41,
+        "weight": 93.0
+      },
+      {
+        "from": 41,
+        "to": 42,
+        "weight": 214.0
+      },
+      {
+        "from": 42,
+        "to": 43,
+        "weight": 175.0
+      }
+    ]
+  },
+  "raw_quantitative_trace": [
+    {
+      "step": 1,
+      "event_type": "INITIALIZATION",
+      "mutations": {
+        "node_count": 44,
+        "edge_count": 45,
+        "sorted_edges": [
+          [
+            27,
+            28,
+            29.0
+          ],
+          [
+            8,
+            9,
+            57.0
+          ],
+          [
+            27,
+            29,
+            67.0
+          ],
+          [
+            32,
+            33,
+            88.0
+          ],
+          [
+            40,
+            41,
+            93.0
+          ],
+          [
+            37,
+            38,
+            113.0
+          ],
+          [
+            10,
+            13,
+            121.0
+          ],
+          [
+            42,
+            43,
+            175.0
+          ],
+          [
+            38,
+            39,
+            177.0
+          ],
+          [
+            10,
+            11,
+            192.0
+          ],
+          [
+            13,
+            14,
+            200.0
+          ],
+          [
+            15,
+            16,
+            200.0
+          ],
+          [
+            23,
+            24,
+            200.0
+          ],
+          [
+            34,
+            35,
+            200.0
+          ],
+          [
+            29,
+            30,
+            201.0
+          ],
+          [
+            6,
+            28,
+            205.0
+          ],
+          [
+            41,
+            42,
+            214.0
+          ],
+          [
+            11,
+            12,
+            231.0
+          ],
+          [
+            9,
+            10,
+            250.0
+          ],
+          [
+            14,
+            15,
+            250.0
+          ],
+          [
+            22,
+            23,
+            250.0
+          ],
+          [
+            36,
+            37,
+            279.0
+          ],
+          [
+            17,
+            18,
+            300.0
+          ],
+          [
+            18,
+            19,
+            300.0
+          ],
+          [
+            19,
+            21,
+            300.0
+          ],
+          [
+            25,
+            26,
+            300.0
+          ],
+          [
+            26,
+            27,
+            300.0
+          ],
+          [
+            16,
+            17,
+            350.0
+          ],
+          [
+            21,
+            22,
+            350.0
+          ],
+          [
+            24,
+            25,
+            350.0
+          ],
+          [
+            35,
+            36,
+            351.0
+          ],
+          [
+            31,
+            38,
+            356.0
+          ],
+          [
+            30,
+            32,
+            382.0
+          ],
+          [
+            19,
+            20,
+            400.0
+          ],
+          [
+            6,
+            7,
+            406.0
+          ],
+          [
+            33,
+            34,
+            418.0
+          ],
+          [
+            39,
+            40,
+            516.0
+          ],
+          [
+            30,
+            31,
+            534.0
+          ],
+          [
+            7,
+            8,
+            576.0
+          ],
+          [
+            1,
+            2,
+            585.0
+          ],
+          [
+            4,
+            5,
+            714.0
+          ],
+          [
+            0,
+            1,
+            771.0
+          ],
+          [
+            5,
+            6,
+            1140.0
+          ],
+          [
+            3,
+            4,
+            1170.0
+          ],
+          [
+            2,
+            3,
+            1242.0
+          ]
+        ]
+      }
+    },
+    {
+      "step": 2,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          27,
+          28
+        ],
+        "weight": 29.0,
+        "mst_edge_count": 1,
+        "total_cost": 29.0
+      }
+    },
+    {
+      "step": 3,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          8,
+          9
+        ],
+        "weight": 57.0,
+        "mst_edge_count": 2,
+        "total_cost": 86.0
+      }
+    },
+    {
+      "step": 4,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          27,
+          29
+        ],
+        "weight": 67.0,
+        "mst_edge_count": 3,
+        "total_cost": 153.0
+      }
+    },
+    {
+      "step": 5,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          32,
+          33
+        ],
+        "weight": 88.0,
+        "mst_edge_count": 4,
+        "total_cost": 241.0
+      }
+    },
+    {
+      "step": 6,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          40,
+          41
+        ],
+        "weight": 93.0,
+        "mst_edge_count": 5,
+        "total_cost": 334.0
+      }
+    },
+    {
+      "step": 7,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          37,
+          38
+        ],
+        "weight": 113.0,
+        "mst_edge_count": 6,
+        "total_cost": 447.0
+      }
+    },
+    {
+      "step": 8,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          10,
+          13
+        ],
+        "weight": 121.0,
+        "mst_edge_count": 7,
+        "total_cost": 568.0
+      }
+    },
+    {
+      "step": 9,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          42,
+          43
+        ],
+        "weight": 175.0,
+        "mst_edge_count": 8,
+        "total_cost": 743.0
+      }
+    },
+    {
+      "step": 10,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          38,
+          39
+        ],
+        "weight": 177.0,
+        "mst_edge_count": 9,
+        "total_cost": 920.0
+      }
+    },
+    {
+      "step": 11,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          10,
+          11
+        ],
+        "weight": 192.0,
+        "mst_edge_count": 10,
+        "total_cost": 1112.0
+      }
+    },
+    {
+      "step": 12,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          13,
+          14
+        ],
+        "weight": 200.0,
+        "mst_edge_count": 11,
+        "total_cost": 1312.0
+      }
+    },
+    {
+      "step": 13,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          15,
+          16
+        ],
+        "weight": 200.0,
+        "mst_edge_count": 12,
+        "total_cost": 1512.0
+      }
+    },
+    {
+      "step": 14,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          23,
+          24
+        ],
+        "weight": 200.0,
+        "mst_edge_count": 13,
+        "total_cost": 1712.0
+      }
+    },
+    {
+      "step": 15,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          34,
+          35
+        ],
+        "weight": 200.0,
+        "mst_edge_count": 14,
+        "total_cost": 1912.0
+      }
+    },
+    {
+      "step": 16,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          29,
+          30
+        ],
+        "weight": 201.0,
+        "mst_edge_count": 15,
+        "total_cost": 2113.0
+      }
+    },
+    {
+      "step": 17,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          6,
+          28
+        ],
+        "weight": 205.0,
+        "mst_edge_count": 16,
+        "total_cost": 2318.0
+      }
+    },
+    {
+      "step": 18,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          41,
+          42
+        ],
+        "weight": 214.0,
+        "mst_edge_count": 17,
+        "total_cost": 2532.0
+      }
+    },
+    {
+      "step": 19,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          11,
+          12
+        ],
+        "weight": 231.0,
+        "mst_edge_count": 18,
+        "total_cost": 2763.0
+      }
+    },
+    {
+      "step": 20,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          9,
+          10
+        ],
+        "weight": 250.0,
+        "mst_edge_count": 19,
+        "total_cost": 3013.0
+      }
+    },
+    {
+      "step": 21,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          14,
+          15
+        ],
+        "weight": 250.0,
+        "mst_edge_count": 20,
+        "total_cost": 3263.0
+      }
+    },
+    {
+      "step": 22,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          22,
+          23
+        ],
+        "weight": 250.0,
+        "mst_edge_count": 21,
+        "total_cost": 3513.0
+      }
+    },
+    {
+      "step": 23,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          36,
+          37
+        ],
+        "weight": 279.0,
+        "mst_edge_count": 22,
+        "total_cost": 3792.0
+      }
+    },
+    {
+      "step": 24,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          17,
+          18
+        ],
+        "weight": 300.0,
+        "mst_edge_count": 23,
+        "total_cost": 4092.0
+      }
+    },
+    {
+      "step": 25,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          18,
+          19
+        ],
+        "weight": 300.0,
+        "mst_edge_count": 24,
+        "total_cost": 4392.0
+      }
+    },
+    {
+      "step": 26,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          19,
+          21
+        ],
+        "weight": 300.0,
+        "mst_edge_count": 25,
+        "total_cost": 4692.0
+      }
+    },
+    {
+      "step": 27,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          25,
+          26
+        ],
+        "weight": 300.0,
+        "mst_edge_count": 26,
+        "total_cost": 4992.0
+      }
+    },
+    {
+      "step": 28,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          26,
+          27
+        ],
+        "weight": 300.0,
+        "mst_edge_count": 27,
+        "total_cost": 5292.0
+      }
+    },
+    {
+      "step": 29,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          16,
+          17
+        ],
+        "weight": 350.0,
+        "mst_edge_count": 28,
+        "total_cost": 5642.0
+      }
+    },
+    {
+      "step": 30,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          21,
+          22
+        ],
+        "weight": 350.0,
+        "mst_edge_count": 29,
+        "total_cost": 5992.0
+      }
+    },
+    {
+      "step": 31,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          24,
+          25
+        ],
+        "weight": 350.0,
+        "mst_edge_count": 30,
+        "total_cost": 6342.0
+      }
+    },
+    {
+      "step": 32,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          35,
+          36
+        ],
+        "weight": 351.0,
+        "mst_edge_count": 31,
+        "total_cost": 6693.0
+      }
+    },
+    {
+      "step": 33,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          31,
+          38
+        ],
+        "weight": 356.0,
+        "mst_edge_count": 32,
+        "total_cost": 7049.0
+      }
+    },
+    {
+      "step": 34,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          30,
+          32
+        ],
+        "weight": 382.0,
+        "mst_edge_count": 33,
+        "total_cost": 7431.0
+      }
+    },
+    {
+      "step": 35,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          19,
+          20
+        ],
+        "weight": 400.0,
+        "mst_edge_count": 34,
+        "total_cost": 7831.0
+      }
+    },
+    {
+      "step": 36,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          6,
+          7
+        ],
+        "weight": 406.0,
+        "mst_edge_count": 35,
+        "total_cost": 8237.0
+      }
+    },
+    {
+      "step": 37,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          33,
+          34
+        ],
+        "weight": 418.0,
+        "mst_edge_count": 36,
+        "total_cost": 8655.0
+      }
+    },
+    {
+      "step": 38,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          39,
+          40
+        ],
+        "weight": 516.0,
+        "mst_edge_count": 37,
+        "total_cost": 9171.0
+      }
+    },
+    {
+      "step": 39,
+      "event_type": "EDGE_REJECTED_CYCLE",
+      "mutations": {
+        "rejected_edge": [
+          30,
+          31
+        ],
+        "weight": 534.0
+      }
+    },
+    {
+      "step": 40,
+      "event_type": "EDGE_REJECTED_CYCLE",
+      "mutations": {
+        "rejected_edge": [
+          7,
+          8
+        ],
+        "weight": 576.0
+      }
+    },
+    {
+      "step": 41,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          1,
+          2
+        ],
+        "weight": 585.0,
+        "mst_edge_count": 38,
+        "total_cost": 9756.0
+      }
+    },
+    {
+      "step": 42,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          4,
+          5
+        ],
+        "weight": 714.0,
+        "mst_edge_count": 39,
+        "total_cost": 10470.0
+      }
+    },
+    {
+      "step": 43,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          0,
+          1
+        ],
+        "weight": 771.0,
+        "mst_edge_count": 40,
+        "total_cost": 11241.0
+      }
+    },
+    {
+      "step": 44,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          5,
+          6
+        ],
+        "weight": 1140.0,
+        "mst_edge_count": 41,
+        "total_cost": 12381.0
+      }
+    },
+    {
+      "step": 45,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          3,
+          4
+        ],
+        "weight": 1170.0,
+        "mst_edge_count": 42,
+        "total_cost": 13551.0
+      }
+    },
+    {
+      "step": 46,
+      "event_type": "EDGE_ADDED",
+      "mutations": {
+        "added_edge": [
+          2,
+          3
+        ],
+        "weight": 1242.0,
+        "mst_edge_count": 43,
+        "total_cost": 14793.0
+      }
+    },
+    {
+      "step": 47,
+      "event_type": "MST_COMPLETED",
+      "mutations": {
+        "mst_edge_count": 43,
+        "total_cost": 14793.0,
+        "is_spanning_tree": true
+      }
+    },
+    {
+      "step": 48,
+      "event_type": "HDT_LEVEL_INDEX_BUILT",
+      "mutations": {
+        "max_level": 6,
+        "edge_count_by_level": {
+          "0": 1,
+          "1": 2,
+          "2": 4,
+          "3": 8,
+          "4": 16,
+          "5": 14,
+          "6": 0
+        }
+      }
+    },
+    {
+      "step": 49,
+      "event_type": "UPDATE_WEIGHT_EVENT",
+      "mutations": {
+        "target_edge": [
+          6,
+          28
+        ],
+        "old_weight": 205.0,
+        "new_weight": 9999.0
+      }
+    },
+    {
+      "step": 50,
+      "event_type": "HDT_REPLACEMENT_FOUND",
+      "mutations": {
+        "searched_level": 5,
+        "candidate_count": 1,
+        "replacement_edge": [
+          7,
+          8
+        ],
+        "replacement_weight": 576.0
+      }
+    },
+    {
+      "step": 51,
+      "event_type": "MST_EDGE_REPLACED",
+      "mutations": {
+        "removed_edge": [
+          6,
+          28
+        ],
+        "added_edge": [
+          7,
+          8
+        ],
+        "added_weight": 576.0,
+        "new_total_cost": 15164.0
+      }
+    },
+    {
+      "step": 52,
+      "event_type": "MST_REPAIR_COMPLETED",
+      "mutations": {
+        "changed_edge": [
+          6,
+          28
+        ],
+        "is_tree_edge_before_update": true,
+        "mst_edge_count": 43,
+        "total_cost": 15164.0
+      }
+    },
+    {
+      "step": 53,
+      "event_type": "HDT_LEVEL_INDEX_BUILT",
+      "mutations": {
+        "max_level": 6,
+        "edge_count_by_level": {
+          "0": 1,
+          "1": 2,
+          "2": 4,
+          "3": 8,
+          "4": 16,
+          "5": 14,
+          "6": 0
+        }
+      }
+    },
+    {
+      "step": 54,
+      "event_type": "HDT_DYNAMIC_UPDATE_COMPLETED",
+      "mutations": {
+        "mst_edge_count": 43,
+        "total_cost": 15164.0,
+        "indexed_edges": 45
+      }
+    }
+  ]
+}

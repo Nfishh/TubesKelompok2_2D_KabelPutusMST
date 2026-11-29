@@ -49,15 +49,30 @@ class BaseGraphAlgorithm(ABC):
             return DEFAULT_INFINITY_REPRESENTATION
         return data
 
-    def export_trace_json(self, filename: str, metadata: Dict[str, Any] = None) -> Path:
+    def export_trace_json(
+        self,
+        filename: str,
+        metadata: Dict[str, Any] = None,
+        initial_topology: Optional[Dict[str, Any]] = None,
+        simulation_history: Optional[list] = None,
+        event_results: Optional[list] = None,
+    ) -> Path:
         target_path = OUTPUT_DIR / filename
+
+        # Jika topologi awal tidak diberikan, gunakan perilaku lama.
+        if initial_topology is None:
+            initial_topology = self.model.get_topology_dict()
 
         export_data = {
             "metadata": metadata or {},
             "total_steps": self.step_count,
-            "initial_topology": self.model.get_topology_dict(),
+            "initial_topology": initial_topology,
             "raw_quantitative_trace": self.delta_logs,
+            "simulation_history": simulation_history or [],
+            "event_results": event_results or [],
         }
+
+        export_data = self._sanitize_for_json(export_data)
 
         with open(target_path, "w", encoding="utf-8") as f:
             json.dump(

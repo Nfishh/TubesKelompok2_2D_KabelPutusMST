@@ -89,37 +89,108 @@ class SubtreeRepair(StaticKruskal):
     def _repair_increased_tree_edge(self, u, v):
         key = self._edge_key(u, v)
         old_tree_weight = self._mst_map[key]
+
+        # Potong sisi dari struktur tree untuk memperoleh dua komponen.
         adjacency = self._tree_adjacency(excluded_edge=key)
+
+        # Cari kedua komponen dari masing-masing ujung sisi yang dipotong.
         component_a = self._component_from(u, adjacency)
-        component_b = set(self.graph.nodes()) - component_a
-        replacement = self._find_replacement_edge(component_a, component_b)
+        component_b = self._component_from(v, adjacency)
+
+        # Cari sisi aktif termurah yang menghubungkan kedua komponen.
+        replacement = self._find_replacement_edge(
+            component_a,
+            component_b
+        )
 
         if replacement is None:
-            # Graf setelah edge dipotong tidak punya penghubung; pertahankan forest.
-            self.mst_edges = [e for e in self.mst_edges if self._edge_key(e[0], e[1]) != key]
-            self.total_cost = sum(float(e[2]) for e in self.mst_edges)
-            self._sync_mst_map()
-            self.log_step("MST_BECAME_FOREST", {"removed_edge": [u, v], "old_weight": old_tree_weight})
+            # Periksa apakah sisi yang berubah masih aktif.
+            active_edges = {
+                self._edge_key(a, b)
+                for a, b, weight in self._get_undirected_edges()
+            }
+
+            if key in active_edges:
+                # Sisi masih aktif: pertahankan dengan bobot terbaru.
+                edge_data = self.model.get_edge_data(u, v)
+                new_weight = float(edge_data["weight"])
+
+                self.mst_edges = [
+                    (a, b, new_weight if self._edge_key(a, b) == key else w)
+                    for a, b, w in self.mst_edges
+                ]
+
+                self.total_cost = sum(
+                    float(edge[2]) for edge in self.mst_edges
+                )
+                self._sync_mst_map()
+
+                self.log_step(
+                    "MST_TREE_EDGE_WEIGHT_UPDATED",
+                    {
+                        "edge": [u, v],
+                        "old_weight": old_tree_weight,
+                        "new_weight": new_weight,
+                        "reason": "No replacement edge; original edge remains active",
+                    },
+                )
+
+            else:
+                # Sisi benar-benar putus: hapus dan biarkan forest terpisah.
+                self.mst_edges = [
+                    edge for edge in self.mst_edges
+                    if self._edge_key(edge[0], edge[1]) != key
+                ]
+
+                self.total_cost = sum(
+                    float(edge[2]) for edge in self.mst_edges
+                )
+                self._sync_mst_map()
+
+                self.log_step(
+                    "MST_BECAME_FOREST",
+                    {
+                        "removed_edge": [u, v],
+                        "old_weight": old_tree_weight,
+                    },
+                )
+
             return
 
-        self._replace_tree_edge((u, v, old_tree_weight), replacement)
+        # Jika ditemukan pengganti, lakukan pertukaran sisi.
+        self._replace_tree_edge(
+            (u, v, old_tree_weight),
+            replacement
+        )
 
     def _repair_decreased_non_tree_edge(self, u, v, new_weight):
         adjacency = self._tree_adjacency()
         path = self._path_edges(u, v, adjacency)
+
         if not path:
-            # Jika tidak ada jalur di forest, u dan v berada di komponen terpisah; sambungkan kembali.
+            # Jika tidak ada jalur di forest, sambungkan kedua komponen.
             self.mst_edges.append((u, v, float(new_weight)))
             self.total_cost = sum(float(e[2]) for e in self.mst_edges)
             self._sync_mst_map()
+
             self.log_step(
                 "MST_FOREST_MERGED",
-                {"added_edge": [u, v], "added_weight": float(new_weight), "new_total_cost": self.total_cost},
+                {
+                    "added_edge": [u, v],
+                    "added_weight": float(new_weight),
+                    "new_total_cost": self.total_cost,
+                },
             )
             return
+
         heaviest = max(path, key=lambda e: e[2])
+
         if float(new_weight) < float(heaviest[2]):
-            self._replace_tree_edge(heaviest, (u, v, float(new_weight)))
+            self._replace_tree_edge(
+                heaviest,
+                (u, v, float(new_weight))
+            )
+
 
     def handle_dynamic_event(self, event_data):
         u, v = event_data["edge"]
