@@ -325,6 +325,118 @@ class PalapaSimulator:
             "summary": self.get_state_summary(),
         }
 
+    def run_execution_plan_benchmark(
+        self, algorithm_keys: Optional[Sequence[str]] = None
+    ) -> Dict[str, Any]:
+        """Menjalankan benchmark penuh execution_plan secara terisolasi tanpa mengubah state aktif."""
+        raw_keys = (
+            [self.algorithm_key] + self.compare_keys
+            if algorithm_keys is None
+            else list(algorithm_keys)
+        )
+        if not raw_keys:
+            raise ValueError("Minimal satu algoritma harus dipilih untuk benchmark.")
+
+        resolved_keys: List[str] = []
+        for raw_key in raw_keys:
+            resolved = AlgorithmRegistry.resolve(raw_key)
+            if resolved not in resolved_keys:
+                resolved_keys.append(resolved)
+
+        base_model = copy.deepcopy(self.model)
+        base_model.restore_all_edges()
+
+        summary_rows: List[Dict[str, Any]] = []
+        per_step_by_algo: Dict[str, List[Dict[str, Any]]] = {}
+
+        for algo_key in resolved_keys:
+            bench_model = copy.deepcopy(base_model)
+            solver = AlgorithmRegistry.create(algo_key, bench_model)
+
+            _, _, init_metric = self._measure_solver_call(
+                algo_key, solver, bench_model, solver.run
+            )
+
+            step_records: List[Dict[str, Any]] = []
+            for idx, event in enumerate(self.plan_events):
+                u, v = event["target_edge"]
+                eu, ev = bench_model.resolve_edge(u, v)
+                new_weight = float(event["new_weight"])
+                step_num = event.get("step", idx + 1)
+                description = event.get("description", "")
+
+                is_break = new_weight >= 9999.0 or math.isinf(new_weight)
+                reason = (description or f"Plan Step {step_num}") if is_break else None
+                self._set_broken_metadata(
+                    bench_model, eu, ev, is_broken=is_break, reason=reason
+                )
+
+                payload = {"edge": (eu, ev), "new_weight": new_weight}
+                _, _, step_metric = self._measure_solver_call(
+                    algo_key,
+                    solver,
+                    bench_model,
+                    lambda s=solver, p=payload: s.handle_dynamic_event(p),
+                )
+                step_records.append(
+                    {
+                        "step": step_num,
+                        "edge": (eu, ev),
+                        "action": "break" if is_break else "restore",
+                        "new_weight": new_weight,
+                        "elapsed_ms": step_metric["elapsed_ms"],
+                        "delta_steps": step_metric["delta_steps"],
+                        "total_cost": step_metric["total_cost"],
+                        "component_count": step_metric["component_count"],
+                    }
+                )
+
+            per_step_by_algo[algo_key] = step_records
+            total_reroute_ms = sum(s["elapsed_ms"] for s in step_records)
+            total_elapsed_ms = init_metric["elapsed_ms"] + total_reroute_ms
+            total_steps = int(solver.step_count)
+            initial_steps = int(init_metric["delta_steps"])
+
+            summary_rows.append(
+                {
+                    "algorithm": algo_key,
+                    "initial_ms": init_metric["elapsed_ms"],
+                    "total_reroute_ms": total_reroute_ms,
+                    "total_elapsed_ms": total_elapsed_ms,
+                    "initial_steps": initial_steps,
+                    "reroute_steps": total_steps - initial_steps,
+                    "total_steps": total_steps,
+                    "initial_cost": init_metric["total_cost"],
+                    "final_cost": (
+                        step_records[-1]["total_cost"]
+                        if step_records
+                        else init_metric["total_cost"]
+                    ),
+                    "final_components": (
+                        step_records[-1]["component_count"]
+                        if step_records
+                        else init_metric["component_count"]
+                    ),
+                }
+            )
+
+        baseline_ms = summary_rows[0]["total_elapsed_ms"]
+        for row in summary_rows:
+            row["speedup_vs_first"] = (
+                baseline_ms / row["total_elapsed_ms"]
+                if row["total_elapsed_ms"] > 0
+                else 1.0
+            )
+
+        return {
+            "case_id": self.metadata.get("case_id", ""),
+            "title": self.metadata.get("title", ""),
+            "algorithms": resolved_keys,
+            "total_events": len(self.plan_events),
+            "summary": summary_rows,
+            "per_step": per_step_by_algo,
+        }
+
     def get_state_summary(self) -> Dict[str, Any]:
         """Mengembalikan ringkasan state jaringan untuk GUI dan pengujian."""
         G = self.model.nx_graph
