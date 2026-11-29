@@ -37,7 +37,10 @@ def main(page: ft.Page):
         page.add(ft.Text("Tidak ada file skenario YAML di cases/scenarios.", color=RED))
         return
 
-    scenario = scenarios[23]["path"]
+    scenario = next(
+        (s["path"] for s in scenarios if s["path"].endswith("case_24_kabel_putus.yaml")),
+        scenarios[0]["path"],
+    )
     selected_algorithm = "dynamic_hdt"
     current_session = None
     snapshot_index = 0
@@ -51,6 +54,25 @@ def main(page: ft.Page):
             for key, label in ALGORITHM_LABELS.items()
         ],
         text_size=12,
+        border_color=BORDER,
+        focused_border_color=BLUE,
+        filled=True,
+        fill_color=PANEL_2,
+        color=TEXT,
+        label_style=ft.TextStyle(color=MUTED),
+    )
+
+    compare_all_switch = ft.Switch(
+        label="Bandingkan semua algoritma",
+        value=True,
+        active_color=BLUE,
+        label_text_style=ft.TextStyle(color=TEXT, size=11),
+    )
+
+    edge_dropdown = ft.Dropdown(
+        label="Pilih Edge",
+        options=[],
+        text_size=11,
         border_color=BORDER,
         focused_border_color=BLUE,
         filled=True,
@@ -113,6 +135,14 @@ def main(page: ft.Page):
     kpi_steps = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
     kpi_edges = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
 
+    connectivity_dot = ft.Container(
+        width=8,
+        height=8,
+        bgcolor=MUTED,
+        border_radius=8,
+    )
+    connectivity_label = ft.Text("Belum dimulai", size=10, color=MUTED, weight=ft.FontWeight.BOLD)
+
     detail_title = ft.Text(
         "Belum ada simulasi",
         color=TEXT,
@@ -124,6 +154,7 @@ def main(page: ft.Page):
         color=MUTED,
         size=11,
     )
+    benchmark_rows = ft.Column(spacing=6)
     result_rows = ft.Column(spacing=7, scroll=ft.ScrollMode.AUTO)
 
     def label(text):
@@ -154,6 +185,17 @@ def main(page: ft.Page):
         if subtitle:
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
+
+    def _active_compare_keys():
+        return list(ALGORITHM_LABELS.keys()) if compare_all_switch.value else []
+
+    def on_compare_toggle(e):
+        if current_session is not None:
+            current_session.set_compare_algorithms(_active_compare_keys())
+            update_snapshot_display()
+            page.update()
+
+    compare_all_switch.on_change = on_compare_toggle
 
     def on_algorithm_change(e):
         nonlocal selected_algorithm
@@ -194,41 +236,66 @@ def main(page: ft.Page):
         kpi_time.value = f"{elapsed_ms:.3f} ms"
         kpi_steps.value = f"{step_count:,}"
 
-        import networkx as nx
+        summary = snapshot.get("summary")
+        if summary:
+            component_count = summary["component_count"]
+            component_sizes = summary["component_sizes"]
+            is_connected = summary["is_connected"]
+            total_nodes = graph.number_of_nodes()
+        else:
+            import networkx as nx
 
-        graph = snapshot["graph"]
-        active_graph = nx.Graph()
-        active_graph.add_nodes_from(graph.nodes(data=True))
+            active_graph = nx.Graph()
+            active_graph.add_nodes_from(graph.nodes(data=True))
 
-        for u, v, data in graph.edges(data=True):
-            weight = data.get("weight", 1.0)
+            for u, v, data in graph.edges(data=True):
+                weight = data.get("weight", 1.0)
+                if data.get("is_broken", False):
+                    continue
+                if weight >= 9999 or not __import__("math").isfinite(weight):
+                    continue
+                if active_graph.has_edge(u, v):
+                    active_graph[u][v]["weight"] = min(
+                        active_graph[u][v]["weight"], weight
+                    )
+                else:
+                    active_graph.add_edge(u, v, weight=weight)
 
-            if data.get("is_broken", False):
-                continue
-            if weight >= 9999 or not __import__("math").isfinite(weight):
-                continue
+            comps = list(nx.connected_components(active_graph))
+            component_count = len(comps)
+            component_sizes = sorted((len(c) for c in comps), reverse=True)
+            is_connected = component_count == 1
+            total_nodes = active_graph.number_of_nodes()
 
-            if active_graph.has_edge(u, v):
-                active_graph[u][v]["weight"] = min(
-                    active_graph[u][v]["weight"], weight
-                )
-            else:
-                active_graph.add_edge(u, v, weight=weight)
-
-        component_count = nx.number_connected_components(active_graph)
-        target_edges = active_graph.number_of_nodes() - component_count
-
+        target_edges = total_nodes - component_count
         kpi_edges.value = f"{len(mst_edges)} / {target_edges}"
+
+        if is_connected:
+            connectivity_text = f"Terhubung ({total_nodes} node)"
+            connectivity_dot.bgcolor = GREEN
+            connectivity_label.value = connectivity_text
+            connectivity_label.color = GREEN
+        else:
+            connectivity_text = (
+                f"Terpecah: {component_count} komponen {component_sizes}"
+            )
+            connectivity_dot.bgcolor = RED
+            connectivity_label.value = connectivity_text
+            connectivity_label.color = RED
 
         event = snapshot.get("event_result")
 
         if event:
             edge = event.get("target_edge", [])
+            conn_type = event.get("connection_type")
+            conn_line = f"Jenis koneksi: {conn_type}\n" if conn_type else ""
             detail_title.value = event.get("description", "Dynamic event")
             detail_description.value = (
                 f"Edge terdampak: {edge}\n"
+                f"{conn_line}"
                 f"Bobot baru: {event.get('new_weight')}\n"
                 f"Status: {event.get('status')}\n"
+                f"Konektivitas: {connectivity_text}\n"
                 f"Waktu event: {event.get('elapsed_ms', 0):.3f} ms\n"
                 f"Bobot MST: {total_cost:,.2f}"
             )
@@ -236,9 +303,76 @@ def main(page: ft.Page):
             detail_title.value = "Kondisi awal"
             detail_description.value = (
                 f"Graf sebelum dynamic event.\n"
+                f"Konektivitas: {connectivity_text}\n"
                 f"Jumlah edge MST: {len(mst_edges)}\n"
                 f"Bobot MST awal: {total_cost:,.2f}"
             )
+
+        update_benchmark_rows(snapshot.get("benchmark") or [])
+
+    def update_benchmark_rows(rows):
+        benchmark_rows.controls.clear()
+        if not rows:
+            benchmark_rows.controls.append(
+                ft.Text("Belum ada data benchmark.", color=MUTED, size=10)
+            )
+            return
+
+        benchmark_rows.controls.extend([
+            ft.Row(
+                [
+                    ft.Text("Algoritma", color=MUTED, size=9, expand=3),
+                    ft.Text("Waktu", color=MUTED, size=9, expand=2),
+                    ft.Text("Steps", color=MUTED, size=9, expand=1),
+                ]
+            ),
+            ft.Divider(color=BORDER, height=6),
+        ])
+
+        for row in rows:
+            algo_id = row["algorithm"]
+            is_primary = algo_id == selected_algorithm
+            name_color = BLUE if is_primary else TEXT
+            benchmark_rows.controls.append(
+                ft.Row(
+                    [
+                        ft.Text(
+                            ALGORITHM_LABELS.get(algo_id, algo_id),
+                            color=name_color,
+                            size=10,
+                            weight=ft.FontWeight.BOLD if is_primary else None,
+                            expand=3,
+                        ),
+                        ft.Text(
+                            f"{row['elapsed_ms']:.3f} ms",
+                            color=TEXT,
+                            size=10,
+                            expand=2,
+                        ),
+                        ft.Text(
+                            f"{row['delta_steps']}",
+                            color=TEXT,
+                            size=10,
+                            expand=1,
+                        ),
+                    ]
+                )
+            )
+
+    def update_edge_dropdown():
+        if current_session is None:
+            edge_dropdown.options = []
+            edge_dropdown.value = None
+            return
+
+        edges = current_session.list_edges()
+        valid_keys = {e["key"] for e in edges}
+        edge_dropdown.options = [
+            ft.DropdownOption(key=e["key"], text=e["label"])
+            for e in edges
+        ]
+        if edge_dropdown.value not in valid_keys:
+            edge_dropdown.value = edges[0]["key"] if edges else None
 
     def update_history_dropdown():
         if current_session is None:
@@ -311,9 +445,11 @@ def main(page: ft.Page):
             current_session = create_session(
                 scenario,
                 selected_algorithm,
+                compare_algorithms=_active_compare_keys(),
             )
 
             snapshot_index = 0
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
 
@@ -363,6 +499,7 @@ def main(page: ft.Page):
 
             snapshot_index = len(current_session.snapshots) - 1
 
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
             update_result_rows()
@@ -392,6 +529,137 @@ def main(page: ft.Page):
         page.update()
 
 
+    def run_random_disaster(disaster_type: str, label_name: str):
+        nonlocal snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        try:
+            snap = current_session.trigger_random_disaster(disaster_type)
+            if snap is None:
+                status_text.value = (
+                    f"Tidak ada kabel aktif tersisa untuk kategori {label_name}."
+                )
+                status_text.color = "#F3C969"
+                page.update()
+                return
+
+            snapshot_index = len(current_session.snapshots) - 1
+            update_edge_dropdown()
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            ev = snap.get("event_result") or {}
+            status_text.value = (
+                f"[{label_name}] Edge {ev.get('target_edge')} putus "
+                f"({ev.get('connection_type', '')})."
+            )
+            status_text.color = RED
+        except Exception as exc:
+            status_text.value = f"Gagal simulasi {label_name}: {exc}"
+            status_text.color = RED
+
+        page.update()
+
+    def _parse_selected_edge():
+        if not edge_dropdown.value:
+            return None
+        parts = edge_dropdown.value.split("-")
+        if len(parts) != 2:
+            return None
+        return int(parts[0]), int(parts[1])
+
+    def run_manual_break(e=None):
+        nonlocal snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        selected = _parse_selected_edge()
+        if selected is None:
+            status_text.value = "Pilih edge terlebih dahulu."
+            status_text.color = "#F3C969"
+            page.update()
+            return
+
+        u, v = selected
+        try:
+            snap = current_session.break_edge_manual(u, v, reason="Manual")
+            if snap is None:
+                status_text.value = f"Edge ({u}, {v}) sudah dalam kondisi putus."
+                status_text.color = "#F3C969"
+                page.update()
+                return
+
+            snapshot_index = len(current_session.snapshots) - 1
+            update_edge_dropdown()
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            ev = snap.get("event_result") or {}
+            status_text.value = (
+                f"[Manual] Edge {ev.get('target_edge')} diputus "
+                f"({ev.get('connection_type', '')})."
+            )
+            status_text.color = RED
+        except Exception as exc:
+            status_text.value = f"Gagal memutus edge: {exc}"
+            status_text.color = RED
+
+        page.update()
+
+    def run_manual_restore(e=None):
+        nonlocal snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        selected = _parse_selected_edge()
+        if selected is None:
+            status_text.value = "Pilih edge terlebih dahulu."
+            status_text.color = "#F3C969"
+            page.update()
+            return
+
+        u, v = selected
+        try:
+            snap = current_session.restore_edge_manual(u, v)
+            if snap is None:
+                status_text.value = f"Edge ({u}, {v}) sudah aktif."
+                status_text.color = "#F3C969"
+                page.update()
+                return
+
+            snapshot_index = len(current_session.snapshots) - 1
+            update_edge_dropdown()
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            ev = snap.get("event_result") or {}
+            status_text.value = (
+                f"[Pemulihan] Edge {ev.get('target_edge')} dipulihkan "
+                f"({ev.get('connection_type', '')})."
+            )
+            status_text.color = GREEN
+        except Exception as exc:
+            status_text.value = f"Gagal memulihkan edge: {exc}"
+            status_text.color = RED
+
+        page.update()
+
     def reset_simulation(e=None):
         nonlocal current_session, snapshot_index
 
@@ -402,10 +670,12 @@ def main(page: ft.Page):
                 current_session = create_session(
                     scenario,
                     selected_algorithm,
+                    compare_algorithms=_active_compare_keys(),
                 )
 
             snapshot_index = 0
 
+            update_edge_dropdown()
             update_history_dropdown()
             refresh_graph()
             update_result_rows()
@@ -418,6 +688,97 @@ def main(page: ft.Page):
 
         except Exception as exc:
             status_text.value = f"Gagal melakukan reset: {exc}"
+            status_text.color = RED
+
+        page.update()
+
+    def run_full_plan_benchmark_dialog(e=None):
+        try:
+            session_for_bench = (
+                current_session
+                if current_session is not None
+                else create_session(
+                    scenario,
+                    selected_algorithm,
+                    compare_algorithms=_active_compare_keys(),
+                )
+            )
+            report = session_for_bench.run_full_plan_benchmark(
+                list(ALGORITHM_LABELS.keys())
+            )
+            summary_rows = report["summary"]
+
+            table = ft.DataTable(
+                column_spacing=18,
+                heading_row_color=PANEL_2,
+                columns=[
+                    ft.DataColumn(ft.Text("Algoritma", color=MUTED, size=11)),
+                    ft.DataColumn(ft.Text("Init (ms)", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Reroute (ms)", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Total (ms)", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Steps", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Final Cost", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Speedup", color=MUTED, size=11), numeric=True),
+                ],
+                rows=[
+                    ft.DataRow(
+                        cells=[
+                            ft.DataCell(
+                                ft.Text(
+                                    ALGORITHM_LABELS.get(r["algorithm"], r["algorithm"]),
+                                    color=BLUE if r["algorithm"] == selected_algorithm else TEXT,
+                                    weight=ft.FontWeight.BOLD
+                                    if r["algorithm"] == selected_algorithm
+                                    else None,
+                                    size=11,
+                                )
+                            ),
+                            ft.DataCell(ft.Text(f"{r['initial_ms']:.3f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['total_reroute_ms']:.3f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['total_elapsed_ms']:.3f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['total_steps']:,}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['final_cost']:,.1f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['speedup_vs_first']:.2f}x", color=GREEN, size=11)),
+                        ]
+                    )
+                    for r in summary_rows
+                ],
+            )
+
+            dialog = ft.AlertDialog(
+                modal=True,
+                bgcolor=PANEL,
+                title=ft.Text(
+                    f"Benchmark Execution Plan ({report['total_events']} Event)",
+                    color=TEXT,
+                    size=16,
+                    weight=ft.FontWeight.BOLD,
+                ),
+                content=ft.Container(
+                    content=ft.Column(
+                        [
+                            ft.Text(
+                                report.get("title") or "Perbandingan performa seluruh algoritma MST",
+                                color=MUTED,
+                                size=11,
+                            ),
+                            table,
+                        ],
+                        tight=True,
+                        spacing=10,
+                        scroll=ft.ScrollMode.AUTO,
+                    ),
+                    width=760,
+                ),
+                actions=[
+                    ft.TextButton("Tutup", on_click=lambda _: page.pop_dialog()),
+                ],
+            )
+            page.show_dialog(dialog)
+            status_text.value = "Benchmark penuh execution_plan selesai."
+            status_text.color = GREEN
+        except Exception as exc:
+            status_text.value = f"Gagal benchmark execution_plan: {exc}"
             status_text.color = RED
 
         page.update()
@@ -445,9 +806,14 @@ def main(page: ft.Page):
         edge_items = []
 
         for u, v, weight in mst_edges:
-            
             name_u = graph.nodes[u].get("label", str(u))
             name_v = graph.nodes[v].get("label", str(v))
+            edge_attrs = (
+                graph[u][v]
+                if graph.has_edge(u, v)
+                else (graph[v][u] if graph.has_edge(v, u) else {})
+            )
+            conn_type = edge_attrs.get("connection_type") or "MST Edge"
 
             edge_items.append(
                 ft.Container(
@@ -461,7 +827,7 @@ def main(page: ft.Page):
                                         size=13,
                                     ),
                                     ft.Text(
-                                        "MST Edge",
+                                        conn_type,
                                         size=10,
                                         color=ft.Colors.GREY_500,
                                     ),
@@ -565,6 +931,56 @@ def main(page: ft.Page):
         height=42
     )
 
+    benchmark_plan_button = ft.OutlinedButton(
+        content="Benchmark Full Plan",
+        icon=ft.Icons.SPEED_ROUNDED,
+        on_click=run_full_plan_benchmark_dialog,
+        style=ft.ButtonStyle(color=BLUE),
+        height=42,
+    )
+
+    nelayan_button = ft.OutlinedButton(
+        content="Aktivitas Nelayan",
+        icon=ft.Icons.ANCHOR_ROUNDED,
+        on_click=lambda e: run_random_disaster("nelayan", "Aktivitas Nelayan"),
+        style=ft.ButtonStyle(color=TEXT),
+        height=40,
+    )
+
+    galian_button = ft.OutlinedButton(
+        content="Proyek Galian",
+        icon=ft.Icons.CONSTRUCTION_ROUNDED,
+        on_click=lambda e: run_random_disaster("proyek_galian", "Proyek Galian"),
+        style=ft.ButtonStyle(color=TEXT),
+        height=40,
+    )
+
+    gempa_button = ft.OutlinedButton(
+        content="Gempa Bumi",
+        icon=ft.Icons.WARNING_AMBER_ROUNDED,
+        on_click=lambda e: run_random_disaster("gempa", "Gempa Bumi"),
+        style=ft.ButtonStyle(color=RED),
+        height=40,
+    )
+
+    break_edge_button = ft.OutlinedButton(
+        content="Putus",
+        icon=ft.Icons.LINK_OFF_ROUNDED,
+        on_click=run_manual_break,
+        style=ft.ButtonStyle(color=RED),
+        height=40,
+        expand=True,
+    )
+
+    restore_edge_button = ft.OutlinedButton(
+        content="Pulihkan",
+        icon=ft.Icons.LINK_ROUNDED,
+        on_click=run_manual_restore,
+        style=ft.ButtonStyle(color=GREEN),
+        height=40,
+        expand=True,
+    )
+
     sidebar = ft.Container(
         width=250,
         bgcolor="#0E1929",
@@ -572,6 +988,7 @@ def main(page: ft.Page):
         content=ft.Column(
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,  # semua tombol otomatis rata penuh
             spacing=10,
+            scroll=ft.ScrollMode.AUTO,
             controls=
             [
                 ft.Row(
@@ -604,13 +1021,24 @@ def main(page: ft.Page):
                 ft.Divider(color=BORDER, height=24),
                 label("Konfigurasi simulasi"),
                 algorithm_dropdown,
+                compare_all_switch,
                 ft.Divider(color=BORDER, height=18),
                 label("Kontrol simulasi"),
                 run_button,
                 next_event_button,
-                reset_button, 
+                benchmark_plan_button,
+                reset_button,
                 export_button,
-                ft.Container(expand=True),
+                ft.Divider(color=BORDER, height=18),
+                label("Simulasi bencana acak"),
+                nelayan_button,
+                galian_button,
+                gempa_button,
+                ft.Divider(color=BORDER, height=18),
+                label("Kontrol edge manual"),
+                edge_dropdown,
+                ft.Row([break_edge_button, restore_edge_button], spacing=8),
+                ft.Container(height=8),
                 ft.Container(
                     bgcolor=PANEL,
                     border=ft.Border.all(1, BORDER),
@@ -669,17 +1097,15 @@ def main(page: ft.Page):
                         ft.Container(
                             content=ft.Row(
                                 [
-                                    ft.Container(
-                                        width=7,
-                                        height=7,
-                                        bgcolor=GREEN,
-                                        border_radius=8,
-                                    ),
-                                    ft.Text("MST aktif", size=9, color=MUTED),
+                                    connectivity_dot,
+                                    connectivity_label,
                                 ],
-                                spacing=5,
+                                spacing=6,
                             ),
-                            padding=7,
+                            bgcolor=PANEL_2,
+                            border=ft.Border.all(1, BORDER),
+                            border_radius=16,
+                            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                         ),
                     ]
                 ),
@@ -698,7 +1124,7 @@ def main(page: ft.Page):
     )
 
     detail_panel = ft.Container(
-        width=225,
+        width=290,
         bgcolor=PANEL,
         border=ft.Border.all(1, BORDER),
         border_radius=12,
@@ -712,6 +1138,9 @@ def main(page: ft.Page):
                 ft.Divider(color=BORDER, height=12),
                 detail_title,
                 detail_description,
+                ft.Divider(color=BORDER, height=12),
+                section_title("Benchmark Real-Time", "Perbandingan pada aksi terakhir"),
+                benchmark_rows,
                 ft.Divider(color=BORDER, height=12),
                 section_title("Ringkasan Tahapan"),
                 result_rows,
