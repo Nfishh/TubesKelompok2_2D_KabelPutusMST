@@ -32,3 +32,48 @@ def test_init_invalid_algorithm_raises_key_error():
 def test_init_invalid_source_raises_type_error():
     with pytest.raises(TypeError):
         PalapaSimulator(12345)  # type: ignore[arg-type]
+
+
+def test_break_and_restore_single_edge():
+    sim = PalapaSimulator(CASE_24_PATH)
+    initial_cost = sim.initial_cost
+
+    # Putus manual dengan arah terbalik (34, 33)
+    broken = sim.break_edge(34, 33, reason="Manual")
+    assert broken is not None
+    assert broken["edge"] == (33, 34)
+    assert sim.break_edge(33, 34) is None  # sudah putus -> no-op
+
+    summary = sim.get_state_summary()
+    assert len(summary["broken_edges"]) == 1
+    assert summary["is_connected"] is True
+    assert summary["total_mst_cost"] != initial_cost
+
+    # Pulihkan kembali
+    restored = sim.restore_edge(34, 33)
+    assert restored is not None
+    assert restored["restored_weight"] == 418.0
+    assert sim.restore_edge(33, 34) is None  # sudah aktif -> no-op
+
+    summary_after = sim.get_state_summary()
+    assert len(summary_after["broken_edges"]) == 0
+    assert summary_after["total_mst_cost"] == pytest.approx(initial_cost)
+
+
+def test_forest_detection_and_restore_all():
+    sim = PalapaSimulator(CASE_24_PATH, algorithm_key="dynamic_hdt")
+    sim.break_edge(6, 28, reason="Gempa")
+    sim.break_edge(33, 34, reason="Nelayan")
+    sim.break_edge(9, 10, reason="Gempa")
+
+    summary = sim.get_state_summary()
+    assert summary["is_connected"] is False
+    assert summary["component_count"] == 2
+    assert sorted(summary["component_sizes"]) == [10, 34]
+    assert len(summary["broken_edges"]) == 3
+
+    reset_summary = sim.restore_all_edges()
+    assert reset_summary["is_connected"] is True
+    assert reset_summary["component_count"] == 1
+    assert len(reset_summary["broken_edges"]) == 0
+    assert reset_summary["total_mst_cost"] == pytest.approx(sim.initial_cost)
