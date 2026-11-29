@@ -63,13 +63,30 @@ def main(page: ft.Page):
         color=MUTED,
         size=11,
     )
+
     graph_image = ft.Image(
         src=None,
         width=850,
         height=500,
         fit="contain",
-        visible=False,
+        visible=True,
+        error_content=ft.Container(),
     )
+
+    zoom_graph_image = ft.Container(
+        width=850,
+        height=500,
+        visible=False,
+        clip_behavior=ft.ClipBehavior.HARD_EDGE,
+        content=ft.InteractiveViewer(
+            min_scale=1.0,
+            max_scale=4.0,
+            pan_enabled=True,
+            scale_enabled=True,
+            content=graph_image,
+        ),
+    )
+
     graph_placeholder = ft.Container(
         content=ft.Column(
             [
@@ -87,6 +104,7 @@ def main(page: ft.Page):
         ),
         expand=True,
         alignment=ft.Alignment.CENTER,
+        visible=True,
     )
 
     kpi_mst = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
@@ -308,6 +326,9 @@ def main(page: ft.Page):
 
         finally:
             run_button.disabled = False
+            zoom_graph_image.visible = True
+            graph_image.visible = True
+            graph_placeholder.visible = False
             page.update()
 
     def run_next_event(e=None):
@@ -419,30 +440,31 @@ def main(page: ft.Page):
         icon=ft.Icons.PLAY_ARROW_ROUNDED,
         on_click=run_simulation,
         style=ft.ButtonStyle(bgcolor=BLUE, color="#FFFFFF"),
-        expand=True,
+        height=43
     )
 
     next_event_button = ft.OutlinedButton(
         content="Jalankan Event Berikutnya",
         icon=ft.Icons.SKIP_NEXT_ROUNDED,
         on_click=run_next_event,
-        style=ft.ButtonStyle(color=TEXT),
-        expand=True,
+        style=ft.ButtonStyle(color=TEXT,),
+        height=42
     )
 
     reset_button = ft.OutlinedButton(
         content="Reset",
         icon=ft.Icons.RESTART_ALT,
         on_click=reset_simulation,
-        style=ft.ButtonStyle(color=TEXT),
-        expand=True,
+        style=ft.ButtonStyle(color=TEXT,),
+        height=42
     )
+
     export_button = ft.OutlinedButton(
         content="Export Trace JSON",
         icon=ft.Icons.DOWNLOAD_OUTLINED,
         on_click=save_trace,
-        style=ft.ButtonStyle(color=TEXT),
-        expand=True,
+        style=ft.ButtonStyle(color=TEXT,),
+        height=42
     )
 
     sidebar = ft.Container(
@@ -450,6 +472,9 @@ def main(page: ft.Page):
         bgcolor="#0E1929",
         padding=18,
         content=ft.Column(
+            horizontal_alignment=ft.CrossAxisAlignment.STRETCH,  # semua tombol otomatis rata penuh
+            spacing=10,
+            controls=
             [
                 ft.Row(
                     [
@@ -480,14 +505,13 @@ def main(page: ft.Page):
                 ),
                 ft.Divider(color=BORDER, height=24),
                 label("Konfigurasi simulasi"),
-                #scenario_dropdown,
                 algorithm_dropdown,
-                #snapshot_dropdown,
                 ft.Divider(color=BORDER, height=18),
                 label("Kontrol simulasi"),
                 run_button,
                 next_event_button,
-                ft.Row([reset_button, export_button], spacing=8),
+                reset_button, 
+                export_button,
                 ft.Container(expand=True),
                 ft.Container(
                     bgcolor=PANEL,
@@ -513,7 +537,6 @@ def main(page: ft.Page):
                     color="#61758F",
                 ),
             ],
-            spacing=12,
             expand=True,
         ),
     )
@@ -566,7 +589,7 @@ def main(page: ft.Page):
                 ft.Stack(
                     [
                         graph_placeholder,
-                        graph_image,
+                        zoom_graph_image,
                     ],
                     expand=True,
                 ),
