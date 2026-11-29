@@ -49,9 +49,15 @@ def list_scenarios() -> list[dict[str, str]]:
 class MSTSimulationSession:
     """Mengelola satu sesi simulasi MST berbasis PalapaSimulator dengan riwayat snapshot."""
 
-    def __init__(self, scenario_path: str, algorithm_id: str):
+    def __init__(
+        self,
+        scenario_path: str,
+        algorithm_id: str,
+        compare_algorithms: list[str] | None = None,
+    ):
         self.scenario_path = Path(scenario_path)
         self.algorithm_id = algorithm_id
+        self.compare_algorithms = list(compare_algorithms or [])
         self._initialize()
 
     def _initialize(self):
@@ -60,6 +66,10 @@ class MSTSimulationSession:
             self.scenario_path,
             algorithm_key=self.algorithm_id,
         )
+        if self.compare_algorithms:
+            self.simulator.set_active_algorithms(
+                self.algorithm_id, self.compare_algorithms
+            )
         self.model = self.simulator.model
         self.solver = self.simulator.solver
         self.plan = self.simulator.execution_plan
@@ -337,6 +347,32 @@ class MSTSimulationSession:
         )
         return self.snapshots[-1]
 
+    def set_compare_algorithms(
+        self, compare_algorithms: list[str] | None
+    ) -> dict[str, Any]:
+        """Mengatur daftar algoritma pembanding untuk benchmark real-time."""
+        self.compare_algorithms = list(compare_algorithms or [])
+        config = self.simulator.set_active_algorithms(
+            self.algorithm_id, self.compare_algorithms
+        )
+        self.solver = self.simulator.solver
+        if self.snapshots:
+            summary = self.simulator.get_state_summary()
+            self.snapshots[-1]["summary"] = summary
+            self.snapshots[-1]["benchmark"] = copy.deepcopy(summary["benchmark"])
+        return config
+
+    def run_full_plan_benchmark(
+        self, algorithm_keys: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Menjalankan benchmark penuh execution_plan tanpa mengubah state simulasi aktif."""
+        keys = (
+            list(ALGORITHM_LABELS.keys())
+            if algorithm_keys is None
+            else list(algorithm_keys)
+        )
+        return self.simulator.run_execution_plan_benchmark(keys)
+
     def get_snapshot(self, index: int) -> dict:
         """Mengambil snapshot berdasarkan indeks tahap."""
         if not 0 <= index < len(self.snapshots):
@@ -407,9 +443,14 @@ class MSTSimulationSession:
 def create_session(
     scenario_path: str,
     algorithm_id: str,
+    compare_algorithms: list[str] | None = None,
 ) -> MSTSimulationSession:
     """Factory untuk membuat sesi simulasi MST."""
-    return MSTSimulationSession(scenario_path, algorithm_id)
+    return MSTSimulationSession(
+        scenario_path,
+        algorithm_id,
+        compare_algorithms=compare_algorithms,
+    )
 
 def run_mst_simulation(scenario_path: str, algorithm_id: str) -> dict[str, Any]:
     """

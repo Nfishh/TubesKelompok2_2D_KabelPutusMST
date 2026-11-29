@@ -62,6 +62,13 @@ def main(page: ft.Page):
         label_style=ft.TextStyle(color=MUTED),
     )
 
+    compare_all_switch = ft.Switch(
+        label="Bandingkan semua algoritma",
+        value=True,
+        active_color=BLUE,
+        label_text_style=ft.TextStyle(color=TEXT, size=11),
+    )
+
     edge_dropdown = ft.Dropdown(
         label="Pilih Edge",
         options=[],
@@ -147,6 +154,7 @@ def main(page: ft.Page):
         color=MUTED,
         size=11,
     )
+    benchmark_rows = ft.Column(spacing=6)
     result_rows = ft.Column(spacing=7, scroll=ft.ScrollMode.AUTO)
 
     def label(text):
@@ -177,6 +185,17 @@ def main(page: ft.Page):
         if subtitle:
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
+
+    def _active_compare_keys():
+        return list(ALGORITHM_LABELS.keys()) if compare_all_switch.value else []
+
+    def on_compare_toggle(e):
+        if current_session is not None:
+            current_session.set_compare_algorithms(_active_compare_keys())
+            update_snapshot_display()
+            page.update()
+
+    compare_all_switch.on_change = on_compare_toggle
 
     def on_algorithm_change(e):
         nonlocal selected_algorithm
@@ -289,6 +308,57 @@ def main(page: ft.Page):
                 f"Bobot MST awal: {total_cost:,.2f}"
             )
 
+        update_benchmark_rows(snapshot.get("benchmark") or [])
+
+    def update_benchmark_rows(rows):
+        benchmark_rows.controls.clear()
+        if not rows:
+            benchmark_rows.controls.append(
+                ft.Text("Belum ada data benchmark.", color=MUTED, size=10)
+            )
+            return
+
+        benchmark_rows.controls.extend([
+            ft.Row(
+                [
+                    ft.Text("Algoritma", color=MUTED, size=9, expand=3),
+                    ft.Text("Waktu", color=MUTED, size=9, expand=2),
+                    ft.Text("Steps", color=MUTED, size=9, expand=1),
+                ]
+            ),
+            ft.Divider(color=BORDER, height=6),
+        ])
+
+        for row in rows:
+            algo_id = row["algorithm"]
+            is_primary = algo_id == selected_algorithm
+            name_color = BLUE if is_primary else TEXT
+            benchmark_rows.controls.append(
+                ft.Row(
+                    [
+                        ft.Text(
+                            ALGORITHM_LABELS.get(algo_id, algo_id),
+                            color=name_color,
+                            size=10,
+                            weight=ft.FontWeight.BOLD if is_primary else None,
+                            expand=3,
+                        ),
+                        ft.Text(
+                            f"{row['elapsed_ms']:.3f} ms",
+                            color=TEXT,
+                            size=10,
+                            expand=2,
+                        ),
+                        ft.Text(
+                            f"{row['delta_steps']}",
+                            color=TEXT,
+                            size=10,
+                            expand=1,
+                        ),
+                    ]
+                )
+            )
+
     def update_edge_dropdown():
         if current_session is None:
             edge_dropdown.options = []
@@ -375,6 +445,7 @@ def main(page: ft.Page):
             current_session = create_session(
                 scenario,
                 selected_algorithm,
+                compare_algorithms=_active_compare_keys(),
             )
 
             snapshot_index = 0
@@ -599,6 +670,7 @@ def main(page: ft.Page):
                 current_session = create_session(
                     scenario,
                     selected_algorithm,
+                    compare_algorithms=_active_compare_keys(),
                 )
 
             snapshot_index = 0
@@ -616,6 +688,97 @@ def main(page: ft.Page):
 
         except Exception as exc:
             status_text.value = f"Gagal melakukan reset: {exc}"
+            status_text.color = RED
+
+        page.update()
+
+    def run_full_plan_benchmark_dialog(e=None):
+        try:
+            session_for_bench = (
+                current_session
+                if current_session is not None
+                else create_session(
+                    scenario,
+                    selected_algorithm,
+                    compare_algorithms=_active_compare_keys(),
+                )
+            )
+            report = session_for_bench.run_full_plan_benchmark(
+                list(ALGORITHM_LABELS.keys())
+            )
+            summary_rows = report["summary"]
+
+            table = ft.DataTable(
+                column_spacing=18,
+                heading_row_color=PANEL_2,
+                columns=[
+                    ft.DataColumn(ft.Text("Algoritma", color=MUTED, size=11)),
+                    ft.DataColumn(ft.Text("Init (ms)", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Reroute (ms)", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Total (ms)", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Steps", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Final Cost", color=MUTED, size=11), numeric=True),
+                    ft.DataColumn(ft.Text("Speedup", color=MUTED, size=11), numeric=True),
+                ],
+                rows=[
+                    ft.DataRow(
+                        cells=[
+                            ft.DataCell(
+                                ft.Text(
+                                    ALGORITHM_LABELS.get(r["algorithm"], r["algorithm"]),
+                                    color=BLUE if r["algorithm"] == selected_algorithm else TEXT,
+                                    weight=ft.FontWeight.BOLD
+                                    if r["algorithm"] == selected_algorithm
+                                    else None,
+                                    size=11,
+                                )
+                            ),
+                            ft.DataCell(ft.Text(f"{r['initial_ms']:.3f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['total_reroute_ms']:.3f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['total_elapsed_ms']:.3f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['total_steps']:,}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['final_cost']:,.1f}", color=TEXT, size=11)),
+                            ft.DataCell(ft.Text(f"{r['speedup_vs_first']:.2f}x", color=GREEN, size=11)),
+                        ]
+                    )
+                    for r in summary_rows
+                ],
+            )
+
+            dialog = ft.AlertDialog(
+                modal=True,
+                bgcolor=PANEL,
+                title=ft.Text(
+                    f"Benchmark Execution Plan ({report['total_events']} Event)",
+                    color=TEXT,
+                    size=16,
+                    weight=ft.FontWeight.BOLD,
+                ),
+                content=ft.Container(
+                    content=ft.Column(
+                        [
+                            ft.Text(
+                                report.get("title") or "Perbandingan performa seluruh algoritma MST",
+                                color=MUTED,
+                                size=11,
+                            ),
+                            table,
+                        ],
+                        tight=True,
+                        spacing=10,
+                        scroll=ft.ScrollMode.AUTO,
+                    ),
+                    width=760,
+                ),
+                actions=[
+                    ft.TextButton("Tutup", on_click=lambda _: page.pop_dialog()),
+                ],
+            )
+            page.show_dialog(dialog)
+            status_text.value = "Benchmark penuh execution_plan selesai."
+            status_text.color = GREEN
+        except Exception as exc:
+            status_text.value = f"Gagal benchmark execution_plan: {exc}"
             status_text.color = RED
 
         page.update()
@@ -768,6 +931,14 @@ def main(page: ft.Page):
         height=42
     )
 
+    benchmark_plan_button = ft.OutlinedButton(
+        content="Benchmark Full Plan",
+        icon=ft.Icons.SPEED_ROUNDED,
+        on_click=run_full_plan_benchmark_dialog,
+        style=ft.ButtonStyle(color=BLUE),
+        height=42,
+    )
+
     nelayan_button = ft.OutlinedButton(
         content="Aktivitas Nelayan",
         icon=ft.Icons.ANCHOR_ROUNDED,
@@ -850,10 +1021,12 @@ def main(page: ft.Page):
                 ft.Divider(color=BORDER, height=24),
                 label("Konfigurasi simulasi"),
                 algorithm_dropdown,
+                compare_all_switch,
                 ft.Divider(color=BORDER, height=18),
                 label("Kontrol simulasi"),
                 run_button,
                 next_event_button,
+                benchmark_plan_button,
                 reset_button,
                 export_button,
                 ft.Divider(color=BORDER, height=18),
@@ -951,7 +1124,7 @@ def main(page: ft.Page):
     )
 
     detail_panel = ft.Container(
-        width=225,
+        width=290,
         bgcolor=PANEL,
         border=ft.Border.all(1, BORDER),
         border_radius=12,
@@ -965,6 +1138,9 @@ def main(page: ft.Page):
                 ft.Divider(color=BORDER, height=12),
                 detail_title,
                 detail_description,
+                ft.Divider(color=BORDER, height=12),
+                section_title("Benchmark Real-Time", "Perbandingan pada aksi terakhir"),
+                benchmark_rows,
                 ft.Divider(color=BORDER, height=12),
                 section_title("Ringkasan Tahapan"),
                 result_rows,
