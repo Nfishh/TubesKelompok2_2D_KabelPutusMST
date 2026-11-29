@@ -227,9 +227,12 @@ def main(page: ft.Page):
 
         if event:
             edge = event.get("target_edge", [])
+            conn_type = event.get("connection_type")
+            conn_line = f"Jenis koneksi: {conn_type}\n" if conn_type else ""
             detail_title.value = event.get("description", "Dynamic event")
             detail_description.value = (
                 f"Edge terdampak: {edge}\n"
+                f"{conn_line}"
                 f"Bobot baru: {event.get('new_weight')}\n"
                 f"Status: {event.get('status')}\n"
                 f"Waktu event: {event.get('elapsed_ms', 0):.3f} ms\n"
@@ -394,6 +397,42 @@ def main(page: ft.Page):
 
         page.update()
 
+
+    def run_random_disaster(disaster_type: str, label_name: str):
+        nonlocal snapshot_index
+
+        if current_session is None:
+            status_text.value = "Mulai sesi simulasi terlebih dahulu."
+            status_text.color = RED
+            page.update()
+            return
+
+        try:
+            snap = current_session.trigger_random_disaster(disaster_type)
+            if snap is None:
+                status_text.value = (
+                    f"Tidak ada kabel aktif tersisa untuk kategori {label_name}."
+                )
+                status_text.color = "#F3C969"
+                page.update()
+                return
+
+            snapshot_index = len(current_session.snapshots) - 1
+            update_history_dropdown()
+            refresh_graph()
+            update_result_rows()
+
+            ev = snap.get("event_result") or {}
+            status_text.value = (
+                f"[{label_name}] Edge {ev.get('target_edge')} putus "
+                f"({ev.get('connection_type', '')})."
+            )
+            status_text.color = RED
+        except Exception as exc:
+            status_text.value = f"Gagal simulasi {label_name}: {exc}"
+            status_text.color = RED
+
+        page.update()
 
     def reset_simulation(e=None):
         nonlocal current_session, snapshot_index
@@ -568,6 +607,30 @@ def main(page: ft.Page):
         height=42
     )
 
+    nelayan_button = ft.OutlinedButton(
+        content="Aktivitas Nelayan",
+        icon=ft.Icons.ANCHOR_ROUNDED,
+        on_click=lambda e: run_random_disaster("nelayan", "Aktivitas Nelayan"),
+        style=ft.ButtonStyle(color=TEXT),
+        height=40,
+    )
+
+    galian_button = ft.OutlinedButton(
+        content="Proyek Galian",
+        icon=ft.Icons.CONSTRUCTION_ROUNDED,
+        on_click=lambda e: run_random_disaster("proyek_galian", "Proyek Galian"),
+        style=ft.ButtonStyle(color=TEXT),
+        height=40,
+    )
+
+    gempa_button = ft.OutlinedButton(
+        content="Gempa Bumi",
+        icon=ft.Icons.WARNING_AMBER_ROUNDED,
+        on_click=lambda e: run_random_disaster("gempa", "Gempa Bumi"),
+        style=ft.ButtonStyle(color=RED),
+        height=40,
+    )
+
     sidebar = ft.Container(
         width=250,
         bgcolor="#0E1929",
@@ -575,6 +638,7 @@ def main(page: ft.Page):
         content=ft.Column(
             horizontal_alignment=ft.CrossAxisAlignment.STRETCH,  # semua tombol otomatis rata penuh
             spacing=10,
+            scroll=ft.ScrollMode.AUTO,
             controls=
             [
                 ft.Row(
@@ -611,9 +675,14 @@ def main(page: ft.Page):
                 label("Kontrol simulasi"),
                 run_button,
                 next_event_button,
-                reset_button, 
+                reset_button,
                 export_button,
-                ft.Container(expand=True),
+                ft.Divider(color=BORDER, height=18),
+                label("Simulasi bencana acak"),
+                nelayan_button,
+                galian_button,
+                gempa_button,
+                ft.Container(height=8),
                 ft.Container(
                     bgcolor=PANEL,
                     border=ft.Border.all(1, BORDER),

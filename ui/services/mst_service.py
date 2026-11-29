@@ -178,6 +178,53 @@ class MSTSimulationSession:
 
         return self.snapshots[-1]
 
+    def trigger_random_disaster(self, disaster_type: str) -> dict | None:
+        """Memutus 1 edge aktif secara acak sesuai kategori bencana dan menyimpan snapshot."""
+        res = self.simulator.trigger_random_failure(disaster_type)
+        if res is None:
+            return None
+
+        elapsed = (
+            float(res["benchmark"][0]["elapsed_ms"])
+            if res.get("benchmark")
+            else 0.0
+        )
+        self.total_ms += elapsed
+
+        u, v = res["edge"]
+        label_u = self.model.get_node_label(u)
+        label_v = self.model.get_node_label(v)
+        conn_type = res.get("connection_type", "")
+        reason = res.get("reason", disaster_type)
+        event_id = f"B{len(self.event_results) + 1}"
+
+        summary = self.simulator.get_state_summary()
+        result = {
+            "event_id": event_id,
+            "description": f"{reason}: {label_u} - {label_v} putus ({conn_type})",
+            "status": "applied",
+            "target_edge": [u, v],
+            "new_weight": float(res["new_weight"]),
+            "action": "break",
+            "connection_type": conn_type,
+            "disaster_type": res.get("disaster_type", disaster_type),
+            "reason": reason,
+            "elapsed_ms": elapsed,
+            "cost": float(summary["total_mst_cost"]),
+            "mst_edges": list(summary["mst_edges"]),
+            "benchmark": list(res.get("benchmark", [])),
+        }
+
+        self.event_results.append(result)
+        self._save_snapshot(
+            stage=event_id,
+            title=f"{reason} ({event_id})",
+            event_result=result,
+            elapsed_ms=elapsed,
+        )
+
+        return self.snapshots[-1]
+
     def get_snapshot(self, index: int) -> dict:
         """Mengambil snapshot berdasarkan indeks tahap."""
         if not 0 <= index < len(self.snapshots):
