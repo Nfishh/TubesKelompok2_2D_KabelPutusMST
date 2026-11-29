@@ -41,6 +41,7 @@ def main(page: ft.Page):
     selected_algorithm = "dynamic_hdt"
     current_session = None
     snapshot_index = 0
+    mst_edges = []
 
     algorithm_dropdown = ft.Dropdown(
         label="Algoritma MST",
@@ -181,8 +182,13 @@ def main(page: ft.Page):
 
         mst_edges = snapshot["mst_edges"]
         total_cost = snapshot["total_cost"]
+        graph = snapshot["graph"]
         elapsed_ms = snapshot.get("elapsed_ms", 0)
         step_count = snapshot.get("step_count", 0)
+
+        updated_edge_card = create_edge_details(mst_edges, graph)
+
+        edge_card.content = updated_edge_card.content
 
         kpi_mst.value = f"{total_cost:,.2f}"
         kpi_time.value = f"{elapsed_ms:.3f} ms"
@@ -435,6 +441,97 @@ def main(page: ft.Page):
 
         page.update()
 
+    def create_edge_details(mst_edges, graph=None):
+        edge_items = []
+
+        for u, v, weight in mst_edges:
+            
+            name_u = graph.nodes[u].get("label", str(u))
+            name_v = graph.nodes[v].get("label", str(v))
+
+            edge_items.append(
+                ft.Container(
+                    content=ft.Row(
+                        controls=[
+                            ft.Column(
+                                controls=[
+                                    ft.Text(
+                                        f"{name_u} - {name_v}",
+                                        weight=ft.FontWeight.BOLD,
+                                        size=13,
+                                    ),
+                                    ft.Text(
+                                        "MST Edge",
+                                        size=10,
+                                        color=ft.Colors.GREY_500,
+                                    ),
+                                ],
+                                spacing=2,
+                            ),
+                            ft.Container(expand=True),
+                            ft.Text(
+                                f"{weight:,.0f}",
+                                weight=ft.FontWeight.BOLD,
+                                size=14,
+                            ),
+                        ],
+                        alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
+                    ),
+                    padding=12,
+                    border_radius=8,
+                    bgcolor=ft.Colors.with_opacity(
+                        0.06, ft.Colors.ON_SURFACE
+                    ),
+                )
+            )
+
+        if not edge_items:
+            edge_items.append(
+                ft.Text(
+                    "Belum ada edge MST.",
+                    color=ft.Colors.GREY_500,
+                    size=12,
+                )
+            )
+
+        return ft.Container(
+            width=225,
+            bgcolor=PANEL,
+            border=ft.Border.all(1, BORDER),
+            border_radius=12,
+            padding=15,
+            content=ft.Column(
+                controls=[
+                    ft.Row(
+                        controls=[
+                            ft.Text(
+                                "MST Edge Details",
+                                size=17,
+                                weight=ft.FontWeight.BOLD,
+                            ),
+                            ft.Container(expand=True),
+                            ft.Text(
+                                f"{len(mst_edges)} Edges",
+                                size=11,
+                                color=ft.Colors.GREY_500,
+                            ),
+                        ]
+                    ),
+
+                    ft.Column(
+                        controls=edge_items,
+                        spacing=8,
+                        scroll=ft.ScrollMode.AUTO,
+                        expand=True,
+                    ),
+                ],
+                spacing=12,
+            ),
+        )
+
+
+    edge_card = create_edge_details(mst_edges)
+
     run_button = ft.FilledButton(
         content="Mulai Sesi Simulasi",
         icon=ft.Icons.PLAY_ARROW_ROUNDED,
@@ -468,7 +565,7 @@ def main(page: ft.Page):
     )
 
     sidebar = ft.Container(
-        width=285,
+        width=250,
         bgcolor="#0E1929",
         padding=18,
         content=ft.Column(
@@ -600,7 +697,7 @@ def main(page: ft.Page):
     )
 
     detail_panel = ft.Container(
-        width=270,
+        width=225,
         bgcolor=PANEL,
         border=ft.Border.all(1, BORDER),
         border_radius=12,
@@ -675,7 +772,7 @@ def main(page: ft.Page):
             [
                 header,
                 metrics,
-                ft.Row([graph_panel, detail_panel], expand=True, spacing=12),
+                ft.Row([edge_card, graph_panel, detail_panel], expand=True, spacing=12),
             ],
             expand=True,
             spacing=14,
