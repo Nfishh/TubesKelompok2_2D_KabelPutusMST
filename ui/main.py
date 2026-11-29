@@ -169,8 +169,7 @@ def main(page: ft.Page):
         if subtitle:
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
-
-    
+  
     def invalidate_session(message):
         nonlocal current_session, selected_snapshot_index
 
@@ -218,10 +217,12 @@ def main(page: ft.Page):
     def on_scenario_change(e):
         nonlocal selected_scenario
         selected_scenario = e.control.value
+        invalidate_session("Skenario berubah. Silakan mulai simulasi baru.")
 
     def on_algorithm_change(e):
         nonlocal selected_algorithm
         selected_algorithm = e.control.value
+        invalidate_session("Algoritma berubah. Silakan mulai simulasi baru.")
 
     def on_snapshot_change(e):
         nonlocal selected_snapshot_index
