@@ -170,6 +170,51 @@ def main(page: ft.Page):
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
 
+    
+    def invalidate_session(message):
+        nonlocal current_session, selected_snapshot_index
+
+        # Batalkan sesi lama agar tidak bisa dilanjutkan.
+        current_session = None
+        selected_snapshot_index = 0
+
+        # Kembalikan riwayat ke kondisi awal.
+        snapshot_dropdown.options = [
+            ft.DropdownOption(key="0", text="Kondisi awal")
+        ]
+        snapshot_dropdown.value = "0"
+
+        # Kosongkan visualisasi graf.
+        graph_image.src = None
+        graph_image.visible = False
+        graph_placeholder.visible = True
+
+        # Reset KPI.
+        kpi_mst.value = "--"
+        kpi_time.value = "--"
+        kpi_steps.value = "--"
+        kpi_edges.value = "--"
+
+        # Reset informasi event.
+        detail_title.value = "Belum ada simulasi"
+        detail_description.value = (
+            "Detail event, edge terdampak, dan hasil MST "
+            "akan ditampilkan setelah simulasi."
+        )
+        result_rows.controls.clear()
+
+        # Atur ulang tombol.
+        run_button.disabled = False
+        next_event_button.disabled = True
+        reset_button.disabled = True
+        export_button.disabled = True
+
+        status_text.value = message
+        status_text.color = "#F3C969"
+
+        page.update()
+
+
     def on_scenario_change(e):
         nonlocal selected_scenario
         selected_scenario = e.control.value
