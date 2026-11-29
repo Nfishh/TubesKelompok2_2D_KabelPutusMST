@@ -186,6 +186,50 @@ def main(page: ft.Page):
             controls.append(ft.Text(subtitle, size=10, color=MUTED))
         return ft.Column(controls, spacing=3)
 
+    
+    def invalidate_session(message):
+        nonlocal current_session, snapshot_index
+
+        # Batalkan sesi lama agar tidak bisa dilanjutkan.
+        current_session = None
+        snapshot_index = 0
+
+        # Kosongkan visualisasi graf.
+        graph_image.src = None
+        graph_image.visible = True
+        zoom_graph_image.visible = False
+        graph_placeholder.visible = True
+
+        # Reset KPI.
+        kpi_mst.value = "--"
+        kpi_time.value = "--"
+        kpi_steps.value = "--"
+        kpi_edges.value = "--"
+
+        # Reset informasi event.
+        detail_title.value = "Belum ada simulasi"
+        detail_description.value = (
+            "Detail event, edge terdampak, dan hasil MST "
+            "akan ditampilkan setelah simulasi."
+        )
+        result_rows.controls.clear()
+
+        # Atur ulang tombol.
+        run_button.disabled = False
+        next_event_button.disabled = True
+        reset_button.disabled = True
+        export_button.disabled = True
+        benchmark_plan_button.disabled = True
+
+        status_text.value = message
+        status_text.color = "#F3C969"
+
+        update_snapshot_display()
+        create_edge_details([])
+        update_benchmark_rows([])
+        page.update()
+
+
     def _active_compare_keys():
         return list(ALGORITHM_LABELS.keys()) if compare_all_switch.value else []
 
@@ -200,6 +244,7 @@ def main(page: ft.Page):
     def on_algorithm_change(e):
         nonlocal selected_algorithm
         selected_algorithm = e.control.value
+        invalidate_session("Algoritma berubah. Silakan mulai simulasi baru.")
 
     algorithm_dropdown.on_select = on_algorithm_change
 
@@ -437,6 +482,10 @@ def main(page: ft.Page):
         nonlocal current_session, snapshot_index
 
         run_button.disabled = True
+        next_event_button.disabled = False
+        reset_button.disabled = False
+        export_button.disabled = False
+        benchmark_plan_button.disabled = False
         status_text.value = "Membuat sesi simulasi..."
         status_text.color = "#F3C969"
         page.update()
@@ -467,7 +516,6 @@ def main(page: ft.Page):
             status_text.color = RED
 
         finally:
-            run_button.disabled = False
             zoom_graph_image.visible = True
             graph_image.visible = True
             graph_placeholder.visible = False
@@ -680,7 +728,6 @@ def main(page: ft.Page):
             refresh_graph()
             update_result_rows()
 
-            run_button.disabled = False
             next_event_button.disabled = False
 
             status_text.value = "Sesi di-reset ke kondisi awal."
@@ -912,7 +959,8 @@ def main(page: ft.Page):
         icon=ft.Icons.SKIP_NEXT_ROUNDED,
         on_click=run_next_event,
         style=ft.ButtonStyle(color=TEXT,),
-        height=42
+        height=42,
+        disabled=True
     )
 
     reset_button = ft.OutlinedButton(
@@ -920,7 +968,8 @@ def main(page: ft.Page):
         icon=ft.Icons.RESTART_ALT,
         on_click=reset_simulation,
         style=ft.ButtonStyle(color=TEXT,),
-        height=42
+        height=42,
+        disabled=True
     )
 
     export_button = ft.OutlinedButton(
@@ -928,15 +977,17 @@ def main(page: ft.Page):
         icon=ft.Icons.DOWNLOAD_OUTLINED,
         on_click=save_trace,
         style=ft.ButtonStyle(color=TEXT,),
-        height=42
+        height=42,
+        disabled=True
     )
 
     benchmark_plan_button = ft.OutlinedButton(
         content="Benchmark Full Plan",
         icon=ft.Icons.SPEED_ROUNDED,
         on_click=run_full_plan_benchmark_dialog,
-        style=ft.ButtonStyle(color=BLUE),
+        style=ft.ButtonStyle(color=TEXT,),
         height=42,
+        disabled=True
     )
 
     nelayan_button = ft.OutlinedButton(
