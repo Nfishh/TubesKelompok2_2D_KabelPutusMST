@@ -1,4 +1,5 @@
 import copy
+import math
 import random
 import time
 from pathlib import Path
@@ -54,6 +55,8 @@ class PalapaSimulator:
         self.compare_models: Dict[str, SpatialGraphModel] = {}
         self.compare_solvers: Dict[str, Any] = {}
         self.last_benchmark: List[Dict[str, Any]] = []
+        self.plan_events: List[Dict[str, Any]] = list(self.execution_plan.get("events", []))
+        self.plan_cursor: int = 0
 
         self._rebuild_solvers()
         self.initial_cost = self.total_cost
@@ -278,9 +281,49 @@ class PalapaSimulator:
 
     def restore_all_edges(self) -> Dict[str, Any]:
         """Memulihkan seluruh edge ke kondisi awal dan mereset solver."""
+        self.plan_cursor = 0
         self.model.restore_all_edges()
         self._rebuild_solvers()
         return self.get_state_summary()
+
+    def reset_execution_plan(self) -> Dict[str, Any]:
+        """Mengembalikan posisi playback execution_plan ke awal (step 0)."""
+        return self.restore_all_edges()
+
+    def step_execution_plan(self) -> Optional[Dict[str, Any]]:
+        """Menjalankan 1 langkah berikutnya dari execution_plan beserta benchmark-nya."""
+        if self.plan_cursor >= len(self.plan_events):
+            return None
+
+        event = self.plan_events[self.plan_cursor]
+        u, v = event["target_edge"]
+        eu, ev = self.model.resolve_edge(u, v)
+        new_weight = float(event["new_weight"])
+        description = event.get("description", "")
+        step_num = event.get("step", self.plan_cursor + 1)
+
+        is_break = new_weight >= 9999.0 or math.isinf(new_weight)
+        reason = (description or f"Plan Step {step_num}") if is_break else None
+
+        self._set_broken_metadata(self.model, eu, ev, is_broken=is_break, reason=reason)
+        for comp_model in self.compare_models.values():
+            self._set_broken_metadata(comp_model, eu, ev, is_broken=is_break, reason=reason)
+
+        self._apply_dynamic_event(eu, ev, new_weight)
+        self.plan_cursor += 1
+
+        return {
+            "step": step_num,
+            "cursor": self.plan_cursor,
+            "total_steps": len(self.plan_events),
+            "has_next": self.plan_cursor < len(self.plan_events),
+            "edge": (eu, ev),
+            "new_weight": new_weight,
+            "action": "break" if is_break else "restore",
+            "description": description,
+            "benchmark": list(self.last_benchmark),
+            "summary": self.get_state_summary(),
+        }
 
     def get_state_summary(self) -> Dict[str, Any]:
         """Mengembalikan ringkasan state jaringan untuk GUI dan pengujian."""
@@ -324,4 +367,9 @@ class PalapaSimulator:
             "component_sizes": component_sizes,
             "is_connected": component_count == 1,
             "benchmark": list(self.last_benchmark),
+            "execution_plan": {
+                "cursor": self.plan_cursor,
+                "total_events": len(self.plan_events),
+                "has_next": self.plan_cursor < len(self.plan_events),
+            },
         }
