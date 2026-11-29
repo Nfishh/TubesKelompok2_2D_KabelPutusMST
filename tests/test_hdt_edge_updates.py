@@ -80,3 +80,31 @@ def test_dynamic_hdt_edge_weight_updates():
     assert_valid_mst(algorithm)
     assert len(algorithm.mst_edges) == 2
     assert math.isclose(algorithm.total_cost, 3.0)
+
+
+def test_dynamic_hdt_checks_lower_level_replacement_candidates():
+    """Memastikan kandidat replacement dari level lebih rendah ikut dibandingkan."""
+
+    model = SpatialGraphModel()
+
+    for node in ["A", "B", "C", "D"]:
+        model.add_spatial_node(node)
+
+    model.add_weighted_edge("A", "B", 1)
+    model.add_weighted_edge("B", "C", 2)
+    model.add_weighted_edge("C", "D", 3)
+    model.add_weighted_edge("A", "C", 8)
+    model.add_weighted_edge("A", "D", 9)
+    model.add_weighted_edge("B", "D", 10)
+
+    algorithm = DynamicHDT(model)
+    algorithm.run()
+
+    # Naikkan bobot tree edge A-B sehingga perlu dicari replacement.
+    algorithm.handle_dynamic_event({
+        "edge": ("A", "B"),
+        "new_weight": 20,
+    })
+
+    assert_valid_mst(algorithm)
+    assert math.isclose(algorithm.total_cost, 13.0)

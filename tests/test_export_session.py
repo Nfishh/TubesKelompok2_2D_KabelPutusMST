@@ -60,3 +60,25 @@ def test_export_session_contains_complete_history(tmp_path, monkeypatch):
     # Periksa biaya awal dan akhir.
     assert data["simulation_history"][0]["total_cost"] == 14793.0
     assert data["simulation_history"][-1]["total_cost"] == 14793.0
+
+def test_export_trace_supports_legacy_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(base_algorithm, "OUTPUT_DIR", tmp_path)
+
+    session = create_session(
+        str(SCENARIO_PATH),
+        "dynamic_hdt",
+    )
+
+    result = session.to_result()
+    result.pop("snapshots", None)
+
+    output_path = export_trace(result)
+
+    assert output_path.exists()
+    assert output_path.parent == tmp_path
+
+    with output_path.open("r", encoding="utf-8") as file:
+        data = json.load(file)
+
+    assert data["metadata"]["algorithm"] == result["algorithm_name"]
+    assert data["metadata"]["total_mst_cost"] == result["final_cost"]

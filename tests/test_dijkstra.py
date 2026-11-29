@@ -72,3 +72,22 @@ def test_dijkstra_tracing_logs(loaded_scenario):
     assert "event_type" in first_log
     assert "mutations" in first_log
     assert first_log["event_type"] == "INITIALIZATION"
+
+
+
+def test_dijkstra_returns_infinity_when_no_path_exists():
+    import networkx as nx
+    from core.graph_model import SpatialGraphModel
+
+    graph = nx.DiGraph()
+    graph.add_nodes_from([1, 2, 3])
+    graph.add_edge(1, 2, weight=5)
+
+    model = SpatialGraphModel(graph)
+    solver = StaticDijkstra(model)
+
+    path, cost = solver.run(1, 3)
+
+    assert path == []
+    assert cost == float("inf")
+

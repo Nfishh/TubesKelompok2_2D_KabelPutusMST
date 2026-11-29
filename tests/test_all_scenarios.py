@@ -237,3 +237,35 @@ def test_scenario_pipeline_contract(yaml_path: Path):
     assert len(solver.delta_logs) == solver.step_count, (
         f"{yaml_path.name}: jumlah log tidak sinkron dengan step_count"
     )
+
+def test_build_active_graph_skips_non_finite_weight():
+    """Memastikan edge dengan bobot non-finite tidak dimasukkan."""
+
+    from types import SimpleNamespace
+
+    graph = nx.Graph()
+    graph.add_edge("A", "B", weight=float("nan"))
+    graph.add_edge("B", "C", weight=2.0)
+
+    model = SimpleNamespace(nx_graph=graph)
+
+    active_graph = _build_active_graph(model)
+
+    assert not active_graph.has_edge("A", "B")
+    assert active_graph.has_edge("B", "C")
+
+
+def test_build_active_graph_keeps_minimum_duplicate_edge_weight():
+    """Memastikan bobot terkecil dipilih untuk edge yang sama."""
+
+    from types import SimpleNamespace
+
+    graph = nx.MultiGraph()
+    graph.add_edge("A", "B", weight=10.0)
+    graph.add_edge("A", "B", weight=5.0)
+
+    model = SimpleNamespace(nx_graph=graph)
+
+    active_graph = _build_active_graph(model)
+
+    assert active_graph["A"]["B"]["weight"] == 5.0
