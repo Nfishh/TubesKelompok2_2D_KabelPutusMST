@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import networkx as nx
 
@@ -11,6 +11,21 @@ from core.graph_model import SpatialGraphModel
 
 class PalapaSimulator:
     """Controller simulasi dan benchmark topologi MST Palapa Ring."""
+
+    DISASTER_RULES: Dict[str, Dict[str, Any]] = {
+        "nelayan": {
+            "label": "Aktivitas Nelayan (Jangkar/Penangkapan Ikan)",
+            "matcher": lambda conn_type: conn_type.startswith("OSP Laut"),
+        },
+        "proyek_galian": {
+            "label": "Proyek Galian / Pengerukan",
+            "matcher": lambda conn_type: conn_type == "OSP Darat",
+        },
+        "gempa": {
+            "label": "Gempa Bumi",
+            "matcher": lambda conn_type: True,
+        },
+    }
 
     def __init__(
         self,
@@ -46,6 +61,25 @@ class PalapaSimulator:
         )
         self.mst_edges = list(mst_edges)
         self.total_cost = float(total_cost)
+
+    def get_candidate_edges(self, disaster_type: str) -> List[Tuple[int, int]]:
+        """Mengembalikan daftar edge aktif yang memenuhi filter jenis bencana."""
+        key = disaster_type.strip().lower()
+        if key not in self.DISASTER_RULES:
+            raise ValueError(
+                f"Jenis bencana '{disaster_type}' tidak dikenal. "
+                f"Pilihan valid: {sorted(self.DISASTER_RULES)}"
+            )
+
+        matcher = self.DISASTER_RULES[key]["matcher"]
+        candidates: List[Tuple[int, int]] = []
+        for u, v, data in self.model.nx_graph.edges(data=True):
+            weight = float(data.get("weight", 1.0))
+            if data.get("is_broken", False) or weight >= 9999.0:
+                continue
+            if matcher(data.get("connection_type", "")):
+                candidates.append((u, v))
+        return candidates
 
     def break_edge(
         self, u: int, v: int, reason: str = "Manual", broken_weight: float = 9999.0

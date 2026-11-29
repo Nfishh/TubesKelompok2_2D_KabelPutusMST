@@ -77,3 +77,32 @@ def test_forest_detection_and_restore_all():
     assert reset_summary["component_count"] == 1
     assert len(reset_summary["broken_edges"]) == 0
     assert reset_summary["total_mst_cost"] == pytest.approx(sim.initial_cost)
+
+
+def test_disaster_candidate_filters():
+    sim = PalapaSimulator(CASE_24_PATH)
+    G = sim.model.nx_graph
+
+    nelayan_edges = sim.get_candidate_edges("nelayan")
+    assert len(nelayan_edges) > 0
+    assert all(G[u][v]["connection_type"].startswith("OSP Laut") for u, v in nelayan_edges)
+
+    galian_edges = sim.get_candidate_edges("proyek_galian")
+    assert len(galian_edges) > 0
+    assert all(G[u][v]["connection_type"] == "OSP Darat" for u, v in galian_edges)
+
+    gempa_edges = sim.get_candidate_edges("gempa")
+    assert len(gempa_edges) == G.number_of_edges()
+    assert len(gempa_edges) > len(nelayan_edges) + len(galian_edges)
+
+    # Edge yang sudah putus tidak boleh muncul di kandidat
+    u_galian, v_galian = galian_edges[0]
+    sim.break_edge(u_galian, v_galian, reason="Proyek Galian")
+    assert (u_galian, v_galian) not in sim.get_candidate_edges("proyek_galian")
+    assert (u_galian, v_galian) not in sim.get_candidate_edges("gempa")
+
+
+def test_invalid_disaster_type_raises_value_error():
+    sim = PalapaSimulator(CASE_24_PATH)
+    with pytest.raises(ValueError):
+        sim.get_candidate_edges("tambang")
