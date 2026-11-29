@@ -106,16 +106,24 @@ class StaticKruskal(BaseGraphAlgorithm):
         return self._kruskal()
 
     def _write_edge_weight(self, u, v, new_weight):
-        """Update arah edge yang tersedia pada DiGraph."""
+        """Update bobot edge dan sinkronkan metadata status kabel."""
         if self.graph.has_edge(u, v):
-            old = float(self.graph[u][v].get("weight", 1.0))
-            self.graph[u][v]["weight"] = float(new_weight)
-            return old
-        if self.graph.has_edge(v, u):
-            old = float(self.graph[v][u].get("weight", 1.0))
-            self.graph[v][u]["weight"] = float(new_weight)
-            return old
-        raise KeyError(f"Edge ({u}, {v}) tidak ditemukan dalam graf.")
+            edge_data = self.graph[u][v]
+        elif self.graph.has_edge(v, u):
+            edge_data = self.graph[v][u]
+        else:
+            raise KeyError(f"Edge ({u}, {v}) tidak ditemukan dalam graf.")
+
+        old_weight = float(edge_data.get("weight", 1.0))
+        new_weight = float(new_weight)
+
+        edge_data["weight"] = new_weight
+        edge_data["is_broken"] = new_weight >= 9999.0
+        edge_data["broken_reason"] = (
+            "Dynamic event" if new_weight >= 9999.0 else None
+        )
+
+        return old_weight
 
     def handle_dynamic_event(self, event_data):
         u, v = event_data["edge"]
