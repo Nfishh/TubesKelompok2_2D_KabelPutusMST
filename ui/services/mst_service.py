@@ -562,6 +562,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
             attrs.get("is_broken", False)
             or weight >= 9999.0
         )
+        conn_type = str(attrs.get("connection_type", ""))
 
         if key not in edge_map:
             edge_map[key] = {
@@ -569,6 +570,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
                 "v": v,
                 "weight": weight,
                 "is_broken": is_broken,
+                "connection_type": conn_type,
             }
         else:
             # Jika terdapat representasi dua arah, prioritaskan
@@ -580,6 +582,8 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
             current["weight"] = min(
                 current["weight"], weight
             )
+            if not current["connection_type"] and conn_type:
+                current["connection_type"] = conn_type
 
     active_edges = []
     broken_edges = []
@@ -593,6 +597,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
             v,
             weight=edge["weight"],
             is_broken=edge["is_broken"],
+            connection_type=edge["connection_type"],
         )
 
         if edge["is_broken"]:
@@ -610,33 +615,89 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
     fig.patch.set_facecolor("#0b1220")
     ax.set_facecolor("#0b1220")
 
-    # Edge aktif non-MST.
-    nx.draw_networkx_edges(
-        undirected,
-        pos,
-        ax=ax,
-        edgelist=active_edges,
-        edge_color="#46556b",
-        width=1.2,
-        alpha=0.75,
-    )
-
-    # Edge MST.
-    mst_pairs = [
-        (u, v)
-        for u, v, _ in mst_edges
-        if undirected.has_edge(u, v)
-        and not undirected[u][v].get("is_broken", False)
+    # Edge aktif non-MST (bedakan microwave putus-titik vs kabel solid).
+    backup_solid = [
+        (u, v) for u, v in active_edges
+        if undirected[u][v].get("connection_type") != "Radio Microwave"
+    ]
+    backup_microwave = [
+        (u, v) for u, v in active_edges
+        if undirected[u][v].get("connection_type") == "Radio Microwave"
     ]
 
-    if mst_pairs:
+    if backup_solid:
         nx.draw_networkx_edges(
             undirected,
             pos,
             ax=ax,
-            edgelist=mst_pairs,
+            edgelist=backup_solid,
+            edge_color="#46556b",
+            width=1.2,
+            alpha=0.75,
+        )
+    if backup_microwave:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=backup_microwave,
+            edge_color="#7a7052",
+            width=1.3,
+            style="dotted",
+            alpha=0.75,
+        )
+
+    # Edge MST dibedakan berdasarkan jenis koneksi (OSP Laut / OSP Darat / Microwave).
+    mst_laut = []
+    mst_darat = []
+    mst_microwave = []
+    mst_other = []
+
+    for u, v, _ in mst_edges:
+        if not (
+            undirected.has_edge(u, v)
+            and not undirected[u][v].get("is_broken", False)
+        ):
+            continue
+        ctype = undirected[u][v].get("connection_type", "")
+        if ctype.startswith("OSP Laut"):
+            mst_laut.append((u, v))
+        elif ctype == "OSP Darat":
+            mst_darat.append((u, v))
+        elif ctype == "Radio Microwave":
+            mst_microwave.append((u, v))
+        else:
+            mst_other.append((u, v))
+
+    if mst_laut or mst_other:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=mst_laut + mst_other,
             edge_color="#35a7ff",
-            width=2.7,
+            width=2.8,
+            alpha=0.98,
+        )
+    if mst_darat:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=mst_darat,
+            edge_color="#35c48d",
+            width=2.8,
+            alpha=0.98,
+        )
+    if mst_microwave:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=mst_microwave,
+            edge_color="#f3c969",
+            width=2.6,
+            style="dotted",
             alpha=0.98,
         )
 
@@ -708,20 +769,33 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
                 [0], [0],
                 color="#35a7ff",
                 lw=3,
-                label="Edge MST",
+                label="MST · OSP Laut",
+            ),
+            Line2D(
+                [0], [0],
+                color="#35c48d",
+                lw=3,
+                label="MST · OSP Darat",
+            ),
+            Line2D(
+                [0], [0],
+                color="#f3c969",
+                lw=3,
+                ls=":",
+                label="MST · Radio Microwave",
             ),
             Line2D(
                 [0], [0],
                 color="#46556b",
                 lw=2,
-                label="Edge non-MST",
+                label="Jalur cadangan (Non-MST)",
             ),
             Line2D(
                 [0], [0],
                 color="#ff5d73",
                 lw=3,
                 ls="--",
-                label="Kabel putus",
+                label="Kabel / Menara putus",
             ),
         ],
         loc="lower left",

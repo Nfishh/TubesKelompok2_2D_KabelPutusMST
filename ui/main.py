@@ -128,6 +128,14 @@ def main(page: ft.Page):
     kpi_steps = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
     kpi_edges = ft.Text("--", size=22, weight=ft.FontWeight.BOLD, color=TEXT)
 
+    connectivity_dot = ft.Container(
+        width=8,
+        height=8,
+        bgcolor=MUTED,
+        border_radius=8,
+    )
+    connectivity_label = ft.Text("Belum dimulai", size=10, color=MUTED, weight=ft.FontWeight.BOLD)
+
     detail_title = ft.Text(
         "Belum ada simulasi",
         color=TEXT,
@@ -209,31 +217,52 @@ def main(page: ft.Page):
         kpi_time.value = f"{elapsed_ms:.3f} ms"
         kpi_steps.value = f"{step_count:,}"
 
-        import networkx as nx
+        summary = snapshot.get("summary")
+        if summary:
+            component_count = summary["component_count"]
+            component_sizes = summary["component_sizes"]
+            is_connected = summary["is_connected"]
+            total_nodes = graph.number_of_nodes()
+        else:
+            import networkx as nx
 
-        graph = snapshot["graph"]
-        active_graph = nx.Graph()
-        active_graph.add_nodes_from(graph.nodes(data=True))
+            active_graph = nx.Graph()
+            active_graph.add_nodes_from(graph.nodes(data=True))
 
-        for u, v, data in graph.edges(data=True):
-            weight = data.get("weight", 1.0)
+            for u, v, data in graph.edges(data=True):
+                weight = data.get("weight", 1.0)
+                if data.get("is_broken", False):
+                    continue
+                if weight >= 9999 or not __import__("math").isfinite(weight):
+                    continue
+                if active_graph.has_edge(u, v):
+                    active_graph[u][v]["weight"] = min(
+                        active_graph[u][v]["weight"], weight
+                    )
+                else:
+                    active_graph.add_edge(u, v, weight=weight)
 
-            if data.get("is_broken", False):
-                continue
-            if weight >= 9999 or not __import__("math").isfinite(weight):
-                continue
+            comps = list(nx.connected_components(active_graph))
+            component_count = len(comps)
+            component_sizes = sorted((len(c) for c in comps), reverse=True)
+            is_connected = component_count == 1
+            total_nodes = active_graph.number_of_nodes()
 
-            if active_graph.has_edge(u, v):
-                active_graph[u][v]["weight"] = min(
-                    active_graph[u][v]["weight"], weight
-                )
-            else:
-                active_graph.add_edge(u, v, weight=weight)
-
-        component_count = nx.number_connected_components(active_graph)
-        target_edges = active_graph.number_of_nodes() - component_count
-
+        target_edges = total_nodes - component_count
         kpi_edges.value = f"{len(mst_edges)} / {target_edges}"
+
+        if is_connected:
+            connectivity_text = f"Terhubung ({total_nodes} node)"
+            connectivity_dot.bgcolor = GREEN
+            connectivity_label.value = connectivity_text
+            connectivity_label.color = GREEN
+        else:
+            connectivity_text = (
+                f"Terpecah: {component_count} komponen {component_sizes}"
+            )
+            connectivity_dot.bgcolor = RED
+            connectivity_label.value = connectivity_text
+            connectivity_label.color = RED
 
         event = snapshot.get("event_result")
 
@@ -247,6 +276,7 @@ def main(page: ft.Page):
                 f"{conn_line}"
                 f"Bobot baru: {event.get('new_weight')}\n"
                 f"Status: {event.get('status')}\n"
+                f"Konektivitas: {connectivity_text}\n"
                 f"Waktu event: {event.get('elapsed_ms', 0):.3f} ms\n"
                 f"Bobot MST: {total_cost:,.2f}"
             )
@@ -254,6 +284,7 @@ def main(page: ft.Page):
             detail_title.value = "Kondisi awal"
             detail_description.value = (
                 f"Graf sebelum dynamic event.\n"
+                f"Konektivitas: {connectivity_text}\n"
                 f"Jumlah edge MST: {len(mst_edges)}\n"
                 f"Bobot MST awal: {total_cost:,.2f}"
             )
@@ -612,9 +643,14 @@ def main(page: ft.Page):
         edge_items = []
 
         for u, v, weight in mst_edges:
-            
             name_u = graph.nodes[u].get("label", str(u))
             name_v = graph.nodes[v].get("label", str(v))
+            edge_attrs = (
+                graph[u][v]
+                if graph.has_edge(u, v)
+                else (graph[v][u] if graph.has_edge(v, u) else {})
+            )
+            conn_type = edge_attrs.get("connection_type") or "MST Edge"
 
             edge_items.append(
                 ft.Container(
@@ -628,7 +664,7 @@ def main(page: ft.Page):
                                         size=13,
                                     ),
                                     ft.Text(
-                                        "MST Edge",
+                                        conn_type,
                                         size=10,
                                         color=ft.Colors.GREY_500,
                                     ),
@@ -888,17 +924,15 @@ def main(page: ft.Page):
                         ft.Container(
                             content=ft.Row(
                                 [
-                                    ft.Container(
-                                        width=7,
-                                        height=7,
-                                        bgcolor=GREEN,
-                                        border_radius=8,
-                                    ),
-                                    ft.Text("MST aktif", size=9, color=MUTED),
+                                    connectivity_dot,
+                                    connectivity_label,
                                 ],
-                                spacing=5,
+                                spacing=6,
                             ),
-                            padding=7,
+                            bgcolor=PANEL_2,
+                            border=ft.Border.all(1, BORDER),
+                            border_radius=16,
+                            padding=ft.Padding.symmetric(horizontal=10, vertical=6),
                         ),
                     ]
                 ),
