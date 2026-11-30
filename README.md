@@ -1,5 +1,9 @@
 # Palapa Link — Dynamic MST Simulator (Case 24: Kabel Putus)
-
+## Kelompok 2
+- **Arif Habibi Simamora - 251524095**
+- **Muhammad Nafis Idris - 251524116**
+- **Muhammad Rifki Aunur Rahman - 251524116**
+- **Rusdya Setiyo Aji - 251524122**
 
 ### Fitur Utama
 - **4 Algoritma MST**: `Static Kruskal`, `Static Prim`, `Subtree Repair`, dan `Dynamic HDT`.
