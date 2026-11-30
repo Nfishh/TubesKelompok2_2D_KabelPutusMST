@@ -11,6 +11,7 @@ import yaml
 # Import modul ini agar seluruh algoritma MST mendaftarkan dirinya ke registry.
 import algorithms.spanning_tree  # noqa: F401
 from algorithms.registry import AlgorithmRegistry
+from core.palapa_simulator import PalapaSimulator
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -46,63 +47,54 @@ def list_scenarios() -> list[dict[str, str]]:
 
 
 class MSTSimulationSession:
-    """Mengelola satu sesi simulasi MST dengan event yang dijalankan bertahap."""
+    """Mengelola satu sesi simulasi MST berbasis PalapaSimulator dengan riwayat snapshot."""
 
-    def __init__(self, scenario_path: str, algorithm_id: str):
+    def __init__(
+        self,
+        scenario_path: str,
+        algorithm_id: str,
+        compare_algorithms: list[str] | None = None,
+    ):
         self.scenario_path = Path(scenario_path)
         self.algorithm_id = algorithm_id
+        self.compare_algorithms = list(compare_algorithms or [])
         self._initialize()
 
     def _initialize(self):
-        """Membangun ulang graf, solver, dan riwayat dari kondisi awal."""
-        data = yaml.safe_load(
-            self.scenario_path.read_text(encoding="utf-8")
-        ) or {}
-
-        self.data = data
-        self.plan = data.get("execution_plan", {})
-        self.events = list(self.plan.get("events", []))
-
-        from core.graph_model import SpatialGraphModel
-
-        topology = data.get("topology", data)
-        self.model = SpatialGraphModel()
-
-        for node in topology.get("nodes", []):
-            self.model.add_spatial_node(
-                node_id=node["id"],
-                label=node.get("label", f"Node {node['id']}"),
-                pos=tuple(node.get("pos", (0.0, 0.0))),
+        """Membangun ulang PalapaSimulator dan riwayat snapshot dari kondisi awal."""
+        self.simulator = PalapaSimulator(
+            self.scenario_path,
+            algorithm_key=self.algorithm_id,
+        )
+        if self.compare_algorithms:
+            self.simulator.set_active_algorithms(
+                self.algorithm_id, self.compare_algorithms
             )
-
-        for edge in topology.get("edges", []):
-            self.model.add_weighted_edge(
-                edge["from"],
-                edge["to"],
-                float(edge.get("weight", 1.0)),
-                connection_type=edge.get("connection_type", ""),
-                capacity=edge.get("capacity"),
-            )
+        self.model = self.simulator.model
+        self.solver = self.simulator.solver
+        self.plan = self.simulator.execution_plan
+        self.events = self.simulator.plan_events
+        self.metadata = dict(self.simulator.metadata)
+        if not self.metadata:
+            self.metadata = {
+                "case_id": self.scenario_path.stem,
+                "title": self.scenario_path.stem,
+                "description": "",
+            }
 
         self.graph_before = copy.deepcopy(self.model.nx_graph)
-        self.solver = AlgorithmRegistry.create(
-            self.algorithm_id, self.model
-        )
+        self.initial_mst = list(self.simulator.mst_edges)
+        self.initial_cost = float(self.simulator.initial_cost)
+        self.event_results: list[dict[str, Any]] = []
 
-        started = time.perf_counter()
-        self.initial_mst, self.initial_cost = self.solver.run(
-            self.plan.get("start_node"),
-            self.plan.get("goal_node"),
+        initial_ms = (
+            float(self.simulator.last_benchmark[0]["elapsed_ms"])
+            if self.simulator.last_benchmark
+            else 0.0
         )
-        initial_ms = (time.perf_counter() - started) * 1000
-
-        self.initial_mst = list(self.initial_mst)
-        self.initial_cost = float(self.initial_cost)
-        self.next_event_index = 0
-        self.event_results = []
         self.total_ms = initial_ms
 
-        self.snapshots = []
+        self.snapshots: list[dict[str, Any]] = []
         self._save_snapshot(
             stage="initial",
             title="Kondisi Awal",
@@ -110,15 +102,9 @@ class MSTSimulationSession:
             elapsed_ms=initial_ms,
         )
 
-        metadata = data.get("metadata", {})
-        if not metadata:
-            metadata = {
-                "case_id": data.get("case_id", self.scenario_path.stem),
-                "title": data.get("title", self.scenario_path.stem),
-                "description": data.get("description", ""),
-            }
-        self.metadata = metadata
-
+    @property
+    def next_event_index(self) -> int:
+        return self.simulator.plan_cursor
 
     def _save_snapshot(
         self,
@@ -128,77 +114,71 @@ class MSTSimulationSession:
         elapsed_ms: float = 0.0,
     ):
         """Menyimpan snapshot independen dari kondisi graf dan MST."""
+        summary = self.simulator.get_state_summary()
         snapshot = {
             "index": len(self.snapshots),
             "stage": stage,
             "title": title,
             "graph": copy.deepcopy(self.model.nx_graph),
-            "mst_edges": copy.deepcopy(self.solver.mst_edges),
-            "total_cost": float(self.solver.total_cost),
+            "mst_edges": copy.deepcopy(summary["mst_edges"]),
+            "total_cost": float(summary["total_mst_cost"]),
             "event_result": copy.deepcopy(event_result),
             "elapsed_ms": float(elapsed_ms),
-            "step_count": self.solver.step_count,
+            "step_count": int(self.solver.step_count),
+            "summary": summary,
+            "benchmark": copy.deepcopy(summary["benchmark"]),
         }
 
         self.snapshots.append(snapshot)
 
     def run_next_event(self) -> dict | None:
-        """Menjalankan tepat satu event berikutnya."""
-        if self.next_event_index >= len(self.events):
+        """Menjalankan tepat satu event berikutnya dari execution_plan via PalapaSimulator."""
+        if self.is_completed:
             return None
 
-        event = self.events[self.next_event_index]
-        event_number = self.next_event_index + 1
+        event = self.events[self.simulator.plan_cursor]
+        event_number = self.simulator.plan_cursor + 1
         event_id = event.get("id", f"E{event_number}")
         event_type = event.get("type")
         target_edge = event.get("target_edge", [])
 
-        supported = getattr(
-            self.solver, "SUPPORTED_EVENT_TYPES", None
-        )
-
+        supported = getattr(self.solver, "SUPPORTED_EVENT_TYPES", None)
         if supported is not None and event_type not in supported:
+            self.simulator.plan_cursor += 1
             result = {
                 "event_id": event_id,
-                "description": event.get(
-                    "description", "Event tidak didukung"
-                ),
+                "description": event.get("description", "Event tidak didukung"),
                 "status": "skipped",
                 "target_edge": list(target_edge),
                 "new_weight": event.get("new_weight"),
                 "elapsed_ms": 0.0,
-                "cost": float(self.solver.total_cost),
+                "cost": float(self.simulator.total_cost),
             }
         else:
-            started = time.perf_counter()
+            step_res = self.simulator.step_execution_plan()
+            if step_res is None:
+                return None
 
-            mst, cost = self.solver.handle_dynamic_event({
-                "edge": tuple(target_edge),
-                "new_weight": float(event["new_weight"]),
-                "start": self.plan.get("start_node"),
-                "goal": self.plan.get("goal_node"),
-                "reason": event.get("description", event_id),
-            })
-
-            elapsed = (time.perf_counter() - started) * 1000
+            elapsed = (
+                float(step_res["benchmark"][0]["elapsed_ms"])
+                if step_res.get("benchmark")
+                else 0.0
+            )
             self.total_ms += elapsed
-
             result = {
                 "event_id": event_id,
-                "description": event.get(
-                    "description", "Dynamic event"
-                ),
+                "description": step_res.get("description") or "Dynamic event",
                 "status": "applied",
-                "target_edge": list(target_edge),
-                "new_weight": float(event["new_weight"]),
+                "target_edge": list(step_res["edge"]),
+                "new_weight": float(step_res["new_weight"]),
+                "action": step_res["action"],
                 "elapsed_ms": elapsed,
-                "cost": float(cost),
-                "mst_edges": list(mst),
+                "cost": float(step_res["summary"]["total_mst_cost"]),
+                "mst_edges": list(step_res["summary"]["mst_edges"]),
+                "benchmark": list(step_res["benchmark"]),
             }
 
         self.event_results.append(result)
-        self.next_event_index += 1
-
         self._save_snapshot(
             stage=event_id,
             title=f"Setelah {event_id}",
@@ -208,6 +188,190 @@ class MSTSimulationSession:
 
         return self.snapshots[-1]
 
+    def trigger_random_disaster(self, disaster_type: str) -> dict | None:
+        """Memutus 1 edge aktif secara acak sesuai kategori bencana dan menyimpan snapshot."""
+        res = self.simulator.trigger_random_failure(disaster_type)
+        if res is None:
+            return None
+
+        elapsed = (
+            float(res["benchmark"][0]["elapsed_ms"])
+            if res.get("benchmark")
+            else 0.0
+        )
+        self.total_ms += elapsed
+
+        u, v = res["edge"]
+        label_u = self.model.get_node_label(u)
+        label_v = self.model.get_node_label(v)
+        conn_type = res.get("connection_type", "")
+        reason = res.get("reason", disaster_type)
+        event_id = f"B{len(self.event_results) + 1}"
+
+        summary = self.simulator.get_state_summary()
+        result = {
+            "event_id": event_id,
+            "description": f"{reason}: {label_u} - {label_v} putus ({conn_type})",
+            "status": "applied",
+            "target_edge": [u, v],
+            "new_weight": float(res["new_weight"]),
+            "action": "break",
+            "connection_type": conn_type,
+            "disaster_type": res.get("disaster_type", disaster_type),
+            "reason": reason,
+            "elapsed_ms": elapsed,
+            "cost": float(summary["total_mst_cost"]),
+            "mst_edges": list(summary["mst_edges"]),
+            "benchmark": list(res.get("benchmark", [])),
+        }
+
+        self.event_results.append(result)
+        self._save_snapshot(
+            stage=event_id,
+            title=f"{reason} ({event_id})",
+            event_result=result,
+            elapsed_ms=elapsed,
+        )
+
+        return self.snapshots[-1]
+
+    def list_edges(self) -> list[dict[str, Any]]:
+        """Mengembalikan daftar seluruh edge beserta status aktif/putus untuk dropdown UI."""
+        edges = []
+        for u, v, data in self.model.nx_graph.edges(data=True):
+            weight = float(data.get("weight", 1.0))
+            is_broken = bool(data.get("is_broken", False) or weight >= 9999.0)
+            name_u = self.model.nx_graph.nodes[u].get("label", str(u))
+            name_v = self.model.nx_graph.nodes[v].get("label", str(v))
+            conn_type = data.get("connection_type", "")
+            status_tag = "[PUTUS]" if is_broken else "[AKTIF]"
+            edges.append({
+                "key": f"{u}-{v}",
+                "u": u,
+                "v": v,
+                "label": f"{status_tag} {name_u} - {name_v} ({conn_type})",
+                "connection_type": conn_type,
+                "weight": weight,
+                "original_weight": float(data.get("original_weight", weight)),
+                "is_broken": is_broken,
+            })
+        return edges
+
+    def break_edge_manual(
+        self, u: int, v: int, reason: str = "Manual"
+    ) -> dict | None:
+        """Memutus satu edge spesifik secara bebas dan menyimpan snapshot."""
+        res = self.simulator.break_edge(u, v, reason=reason)
+        if res is None:
+            return None
+
+        elapsed = (
+            float(res["benchmark"][0]["elapsed_ms"])
+            if res.get("benchmark")
+            else 0.0
+        )
+        self.total_ms += elapsed
+
+        eu, ev = res["edge"]
+        label_u = self.model.get_node_label(eu)
+        label_v = self.model.get_node_label(ev)
+        conn_type = res.get("connection_type", "")
+        event_id = f"M{len(self.event_results) + 1}"
+
+        summary = self.simulator.get_state_summary()
+        result = {
+            "event_id": event_id,
+            "description": f"{reason}: {label_u} - {label_v} putus ({conn_type})",
+            "status": "applied",
+            "target_edge": [eu, ev],
+            "new_weight": float(res["new_weight"]),
+            "action": "break",
+            "connection_type": conn_type,
+            "reason": reason,
+            "elapsed_ms": elapsed,
+            "cost": float(summary["total_mst_cost"]),
+            "mst_edges": list(summary["mst_edges"]),
+            "benchmark": list(res.get("benchmark", [])),
+        }
+
+        self.event_results.append(result)
+        self._save_snapshot(
+            stage=event_id,
+            title=f"Putus Manual ({event_id})",
+            event_result=result,
+            elapsed_ms=elapsed,
+        )
+        return self.snapshots[-1]
+
+    def restore_edge_manual(self, u: int, v: int) -> dict | None:
+        """Memulihkan satu edge yang putus ke bobot aslinya dan menyimpan snapshot."""
+        res = self.simulator.restore_edge(u, v)
+        if res is None:
+            return None
+
+        elapsed = (
+            float(res["benchmark"][0]["elapsed_ms"])
+            if res.get("benchmark")
+            else 0.0
+        )
+        self.total_ms += elapsed
+
+        eu, ev = res["edge"]
+        label_u = self.model.get_node_label(eu)
+        label_v = self.model.get_node_label(ev)
+        conn_type = res.get("connection_type", "")
+        event_id = f"R{len(self.event_results) + 1}"
+
+        summary = self.simulator.get_state_summary()
+        result = {
+            "event_id": event_id,
+            "description": f"Pemulihan: {label_u} - {label_v} aktif kembali ({conn_type})",
+            "status": "applied",
+            "target_edge": [eu, ev],
+            "new_weight": float(res["restored_weight"]),
+            "action": "restore",
+            "connection_type": conn_type,
+            "reason": "Pemulihan Manual",
+            "elapsed_ms": elapsed,
+            "cost": float(summary["total_mst_cost"]),
+            "mst_edges": list(summary["mst_edges"]),
+            "benchmark": list(res.get("benchmark", [])),
+        }
+
+        self.event_results.append(result)
+        self._save_snapshot(
+            stage=event_id,
+            title=f"Pulihkan ({event_id})",
+            event_result=result,
+            elapsed_ms=elapsed,
+        )
+        return self.snapshots[-1]
+
+    def set_compare_algorithms(
+        self, compare_algorithms: list[str] | None
+    ) -> dict[str, Any]:
+        """Mengatur daftar algoritma pembanding untuk benchmark real-time."""
+        self.compare_algorithms = list(compare_algorithms or [])
+        config = self.simulator.set_active_algorithms(
+            self.algorithm_id, self.compare_algorithms
+        )
+        self.solver = self.simulator.solver
+        if self.snapshots:
+            summary = self.simulator.get_state_summary()
+            self.snapshots[-1]["summary"] = summary
+            self.snapshots[-1]["benchmark"] = copy.deepcopy(summary["benchmark"])
+        return config
+
+    def run_full_plan_benchmark(
+        self, algorithm_keys: list[str] | None = None
+    ) -> dict[str, Any]:
+        """Menjalankan benchmark penuh execution_plan tanpa mengubah state simulasi aktif."""
+        keys = (
+            list(ALGORITHM_LABELS.keys())
+            if algorithm_keys is None
+            else list(algorithm_keys)
+        )
+        return self.simulator.run_execution_plan_benchmark(keys)
 
     def get_snapshot(self, index: int) -> dict:
         """Mengambil snapshot berdasarkan indeks tahap."""
@@ -222,13 +386,29 @@ class MSTSimulationSession:
         return self.snapshots
 
     def reset(self):
-        """Mengulang simulasi dengan graf dan solver baru."""
-        self._initialize()
+        """Mengulang simulasi ke kondisi awal via PalapaSimulator."""
+        self.simulator.reset_execution_plan()
+        self.model = self.simulator.model
+        self.solver = self.simulator.solver
+        self.event_results = []
+        initial_ms = (
+            float(self.simulator.last_benchmark[0]["elapsed_ms"])
+            if self.simulator.last_benchmark
+            else 0.0
+        )
+        self.total_ms = initial_ms
+        self.snapshots = []
+        self._save_snapshot(
+            stage="initial",
+            title="Kondisi Awal",
+            event_result=None,
+            elapsed_ms=initial_ms,
+        )
         return self.snapshots[0]
 
     @property
     def is_completed(self) -> bool:
-        return self.next_event_index >= len(self.events)
+        return self.simulator.plan_cursor >= len(self.events)
 
     def to_result(self) -> dict[str, Any]:
         """Menghasilkan struktur kompatibel dengan fungsi visualisasi lama."""
@@ -263,9 +443,14 @@ class MSTSimulationSession:
 def create_session(
     scenario_path: str,
     algorithm_id: str,
+    compare_algorithms: list[str] | None = None,
 ) -> MSTSimulationSession:
     """Factory untuk membuat sesi simulasi MST."""
-    return MSTSimulationSession(scenario_path, algorithm_id)
+    return MSTSimulationSession(
+        scenario_path,
+        algorithm_id,
+        compare_algorithms=compare_algorithms,
+    )
 
 def run_mst_simulation(scenario_path: str, algorithm_id: str) -> dict[str, Any]:
     """
@@ -418,6 +603,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
             attrs.get("is_broken", False)
             or weight >= 9999.0
         )
+        conn_type = str(attrs.get("connection_type", ""))
 
         if key not in edge_map:
             edge_map[key] = {
@@ -425,6 +611,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
                 "v": v,
                 "weight": weight,
                 "is_broken": is_broken,
+                "connection_type": conn_type,
             }
         else:
             # Jika terdapat representasi dua arah, prioritaskan
@@ -436,6 +623,8 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
             current["weight"] = min(
                 current["weight"], weight
             )
+            if not current["connection_type"] and conn_type:
+                current["connection_type"] = conn_type
 
     active_edges = []
     broken_edges = []
@@ -449,6 +638,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
             v,
             weight=edge["weight"],
             is_broken=edge["is_broken"],
+            connection_type=edge["connection_type"],
         )
 
         if edge["is_broken"]:
@@ -466,33 +656,89 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
     fig.patch.set_facecolor("#0b1220")
     ax.set_facecolor("#0b1220")
 
-    # Edge aktif non-MST.
-    nx.draw_networkx_edges(
-        undirected,
-        pos,
-        ax=ax,
-        edgelist=active_edges,
-        edge_color="#46556b",
-        width=1.2,
-        alpha=0.75,
-    )
-
-    # Edge MST.
-    mst_pairs = [
-        (u, v)
-        for u, v, _ in mst_edges
-        if undirected.has_edge(u, v)
-        and not undirected[u][v].get("is_broken", False)
+    # Edge aktif non-MST (bedakan microwave putus-titik vs kabel solid).
+    backup_solid = [
+        (u, v) for u, v in active_edges
+        if undirected[u][v].get("connection_type") != "Radio Microwave"
+    ]
+    backup_microwave = [
+        (u, v) for u, v in active_edges
+        if undirected[u][v].get("connection_type") == "Radio Microwave"
     ]
 
-    if mst_pairs:
+    if backup_solid:
         nx.draw_networkx_edges(
             undirected,
             pos,
             ax=ax,
-            edgelist=mst_pairs,
+            edgelist=backup_solid,
+            edge_color="#46556b",
+            width=1.2,
+            alpha=0.75,
+        )
+    if backup_microwave:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=backup_microwave,
+            edge_color="#7a7052",
+            width=1.3,
+            style="dotted",
+            alpha=0.75,
+        )
+
+    # Edge MST dibedakan berdasarkan jenis koneksi (OSP Laut / OSP Darat / Microwave).
+    mst_laut = []
+    mst_darat = []
+    mst_microwave = []
+    mst_other = []
+
+    for u, v, _ in mst_edges:
+        if not (
+            undirected.has_edge(u, v)
+            and not undirected[u][v].get("is_broken", False)
+        ):
+            continue
+        ctype = undirected[u][v].get("connection_type", "")
+        if ctype.startswith("OSP Laut"):
+            mst_laut.append((u, v))
+        elif ctype == "OSP Darat":
+            mst_darat.append((u, v))
+        elif ctype == "Radio Microwave":
+            mst_microwave.append((u, v))
+        else:
+            mst_other.append((u, v))
+
+    if mst_laut or mst_other:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=mst_laut + mst_other,
             edge_color="#35a7ff",
-            width=2.7,
+            width=2.8,
+            alpha=0.98,
+        )
+    if mst_darat:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=mst_darat,
+            edge_color="#35c48d",
+            width=2.8,
+            alpha=0.98,
+        )
+    if mst_microwave:
+        nx.draw_networkx_edges(
+            undirected,
+            pos,
+            ax=ax,
+            edgelist=mst_microwave,
+            edge_color="#f3c969",
+            width=2.6,
+            style="dotted",
             alpha=0.98,
         )
 
@@ -513,7 +759,7 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
         undirected,
         pos,
         ax=ax,
-        node_size=330,
+        node_size=500,
         node_color="#172b46",
         edgecolors="#56b4ff",
         linewidths=1.4,
@@ -529,33 +775,34 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
         pos,
         labels=labels,
         ax=ax,
-        font_size=7.2,
+        font_size=5.5,
         font_color="#e6edf7",
-        font_weight="medium",
+        font_weight="bold",
     )
 
+    #tidak perlu cetak edge weight karena sudah ada di tooltip
     # Bobot edge MST.
-    edge_labels = {
-        (u, v): f"{weight:g}"
-        for u, v, weight in mst_edges
-        if undirected.has_edge(u, v)
-        and not undirected[u][v].get("is_broken", False)
-    }
+    # edge_labels = {
+    #     (u, v): f"{weight:g}"
+    #     for u, v, weight in mst_edges
+    #     if undirected.has_edge(u, v)
+    #     and not undirected[u][v].get("is_broken", False)
+    # }
 
-    if edge_labels:
-        nx.draw_networkx_edge_labels(
-            undirected,
-            pos,
-            edge_labels=edge_labels,
-            ax=ax,
-            font_size=6.5,
-            font_color="#d5e7ff",
-            bbox={
-                "alpha": 0.65,
-                "color": "#0b1220",
-                "pad": 1,
-            },
-        )
+    # if edge_labels:
+    #     nx.draw_networkx_edge_labels(
+    #         undirected,
+    #         pos,
+    #         edge_labels=edge_labels,
+    #         ax=ax,
+    #         font_size=6.5,
+    #         font_color="#d5e7ff",
+    #         bbox={
+    #             "alpha": 0.65,
+    #             "color": "#0b1220",
+    #             "pad": 1,
+    #         },
+    #     )
 
     ax.legend(
         handles=[
@@ -563,20 +810,33 @@ def render_graph(result: dict[str, Any], state: str = "after") -> str:
                 [0], [0],
                 color="#35a7ff",
                 lw=3,
-                label="Edge MST",
+                label="MST · OSP Laut",
+            ),
+            Line2D(
+                [0], [0],
+                color="#35c48d",
+                lw=3,
+                label="MST · OSP Darat",
+            ),
+            Line2D(
+                [0], [0],
+                color="#f3c969",
+                lw=3,
+                ls=":",
+                label="MST · Radio Microwave",
             ),
             Line2D(
                 [0], [0],
                 color="#46556b",
                 lw=2,
-                label="Edge non-MST",
+                label="Jalur cadangan (Non-MST)",
             ),
             Line2D(
                 [0], [0],
                 color="#ff5d73",
                 lw=3,
                 ls="--",
-                label="Kabel putus",
+                label="Kabel / Menara putus",
             ),
         ],
         loc="lower left",
@@ -663,8 +923,8 @@ def export_trace(result: dict[str, Any]) -> Path:
             **result["metadata"],
             "algorithm": result["algorithm_name"],
             "total_mst_cost": result["final_cost"],
+            "initial_topology": initial_topology,
+            "simulation_history": simulation_history,
+            "event_results": result["event_results"],
         },
-        initial_topology=initial_topology,
-        simulation_history=simulation_history,
-        event_results=result["event_results"],
     )
